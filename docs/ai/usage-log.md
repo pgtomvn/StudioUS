@@ -811,3 +811,23 @@ Trước khi nộp: bổ sung prompt tiêu biểu cho phân tích, thiết kế 
 - Kiểm tra: `npm run check` 113/113, `npm run build` đạt; thử trên bản build.
 - Bổ sung theo phản hồi (ảnh popup Lịch sử học mờ, bị che): `Modal` trong `src/components/ui.tsx` vẽ qua `createPortal` vào `<body>` nên không bị CSS làm mờ dòng môn đã bỏ chọn; rút gọn ghi chú popup theo câu người dùng gửi. Ghi chú popup Lịch sử học lại cũng đổi theo người dùng: “… Khi cần học lại, chọn lại trạng thái “Học lại”.” Thử trên bản build: popup nằm dưới `<body>`, rõ nét, ở trên cùng.
 - Bổ sung theo phản hồi “không thấy hiện nút lịch sử đã học”: nhóm Tự chọn tự do (chọn qua hộp tìm) trước đây ẩn môn đã bỏ chọn nên không có chỗ hiện nút; nút là chữ gạch chân mờ. Sửa: nhóm này vẫn hiện môn đã học rồi bỏ chọn; dưới tên môn có nhãn tóm tắt + nút “Lịch sử học” / “Lịch sử học lại” dạng nút pixel; hộp chọn học phần ghi “Đã học HKx · điểm”. Thử trên bản build.
+
+## PKG-04 — Đóng gói lại bản final (29/11/2026, root)
+
+- Prompt: “Đóng gói lại bản zip mới nhe”.
+- Build lại từ commit `7187188`, cập nhật `deliverables/StudioUS-final/StudioUS.html`, thay `deliverables/source-report/StudioUS-final.zip` bằng bản mới cùng tên.
+- Điều chỉnh: `HUONG-DAN.txt` còn nhắc nút “Sao lưu ra file”/“Khôi phục từ file” không còn trên giao diện; AI sửa thành khung “Sao lưu” (chọn JSON) và khung “Khôi phục”, ghi chú CSV/Excel không khôi phục được.
+- Kiểm tra: `npm run check` 113/113, `npm run build` đạt; giải nén, so hash với `dist/index.html`, mở qua `file://` bằng Edge headless hiển thị đủ.
+
+## UIBUILD-29 — BUG-03 và điểm TOEIC bội số của 5 (29/11/2026, root)
+
+- Yêu cầu người dùng (kèm ảnh BUG-03/SF-03): kiểm thử lỗi bộ đếm “Hiển thị: x / y học phần” không đổi theo bộ lọc Khối kiến thức, có thì sửa; điểm TOEIC phải là bội số của 5.
+- Tái hiện được BUG-03 trên bản build (luôn 68/70). Nguyên nhân: bộ đếm trong `CoursesScreen.tsx` cộng mọi nhóm, chỉ bỏ 2 môn Thể dục khi lọc khối. Sửa: chỉ cộng nhóm thuộc khối đang lọc; lọc khối Tốt nghiệp mà chưa chọn phương án thì vẫn hiện ô chọn phương án thay vì “Không tìm thấy”.
+- TOEIC: `step`/`step2` = 5 trong `src/domain/rules.ts` cho cả Nghe–Đọc và Nói–Viết. Ghi chú: mức tối thiểu Nói–Viết 181 (Bảng 5) không là bội số của 5, nên thực tế cần 185.
+- Kiểm tra: `npm run check` 113/113, `npm run build` đạt; thử trên bản build.
+
+## GIT-09 và PKG-05 — Commit và đóng gói lại (29/11/2026, root)
+
+- Prompt: “Commit lên Github và gửi lại bộ đóng gói zip mới”.
+- Phát hiện mã đã đổi sau PKG-04 (UIBUILD-29: bộ đếm theo Khối kiến thức, TOEIC bội số của 5) nên gói PKG-04 đã cũ; commit cả UIBUILD-29 rồi build và đóng gói lại `deliverables/source-report/StudioUS-final.zip` từ commit mới (`HUONG-DAN.txt` giữ như PKG-04).
+- Kiểm tra: `npm run check` 113/113, `npm run build` đạt; giải nén, so hash với `dist/index.html`, mở qua `file://` bằng Edge headless.

@@ -1113,8 +1113,11 @@ export function CoursesScreen() {
   const total =
     shownGroups.reduce((sum, group) => sum + rowsOf(group, false).length, 0) +
     PE_GROUP.courseIds.length;
+  // Đếm theo đủ bộ lọc, kể cả Khối kiến thức (BUG-03: trước đây lọc khối nào cũng ra 68/70).
   const visible =
-    shownGroups.reduce((sum, group) => sum + rowsOf(group, true).length, 0) + peRows.length;
+    shownGroups
+      .filter((group) => !filters.block || group.block === filters.block)
+      .reduce((sum, group) => sum + rowsOf(group, true).length, 0) + peRows.length;
   const current = data.profile.currentSemester;
 
   return (
@@ -1194,7 +1197,7 @@ export function CoursesScreen() {
         </Panel>
       )}
 
-      {visible === 0 && filtering ? (
+      {visible === 0 && filtering && filters.block !== "graduation" ? (
         <Panel>
           <div className="empty">
             <Mascot scale={3} />

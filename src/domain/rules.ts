@@ -96,8 +96,9 @@ export interface LanguageCert {
 
 /*
  * Thang điểm nhập theo quy ước người dùng gửi ngày 29/11/2026: VSTEP 0–6 số nguyên (theo báo cáo);
- * IELTS 0–9 bội số của 0.5; TOEIC Nghe–Đọc 10–990 (mỗi kỹ năng 5–495) số nguyên; TOEIC Nói–Viết
- * 0–200 mỗi kỹ năng – ứng dụng nhập tổng hai kỹ năng 0–400, số nguyên; TOEFL iBT 0–120, TOEFL ITP
+ * IELTS 0–9 bội số của 0.5; TOEIC Nghe–Đọc 10–990 (mỗi kỹ năng 5–495); TOEIC Nói–Viết 0–200 mỗi
+ * kỹ năng – ứng dụng nhập tổng hai kỹ năng 0–400; điểm TOEIC là bội số của 5 (người dùng bổ sung
+ * cùng ngày; mức tối thiểu Nói–Viết 181 theo Bảng 5 nên thực tế cần từ 185); TOEFL iBT 0–120, TOEFL ITP
  * 310–677, TOEFL CBT 0–300, số nguyên.
  */
 export const LANGUAGE_CERTS: LanguageCert[] = [
@@ -129,16 +130,16 @@ export const LANGUAGE_CERTS: LanguageCert[] = [
     min: 450,
     floor: 10,
     max: 990,
-    step: 1,
+    step: 5,
     label: "Nghe–Đọc",
     min2: 181,
     floor2: 0,
     max2: 400,
-    step2: 1,
+    step2: 5,
     label2: "Nói–Viết",
     display: "450 Nghe–Đọc, 181 Nói–Viết",
-    rule: "Nghe–Đọc 10–990, số nguyên",
-    rule2: "Nói–Viết 0–400 (mỗi kỹ năng 0–200), số nguyên",
+    rule: "Nghe–Đọc 10–990, bội số của 5",
+    rule2: "Nói–Viết 0–400 (mỗi kỹ năng 0–200), bội số của 5",
   },
   {
     id: "TOEFL_IBT",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSampleData } from "../../src/data/sample.demo";
 import { computeStats, semesterGpa } from "../../src/domain/progress";
-import { LANGUAGE_CERTS, parseLanguageScore } from "../../src/domain/rules";
+import { LANGUAGE_CERTS, languageResult, parseLanguageScore } from "../../src/domain/rules";
 import { buildCsv } from "../../src/lib/export";
 import { actions, getState } from "../../src/lib/store";
 
@@ -20,11 +20,11 @@ describe("thang điểm chứng chỉ ngoại ngữ (quy ước 29/11/2026)", ()
     expect(["6.3", "6.25", "9.5"].some((text) => ok("IELTS", text))).toBe(false);
   });
 
-  it("TOEIC: Nghe–Đọc 10–990, Nói–Viết 0–400, số nguyên", () => {
-    expect(["10", "450", "990"].every((text) => ok("TOEIC", text))).toBe(true);
-    expect(["5", "9", "991", "450.5"].some((text) => ok("TOEIC", text))).toBe(false);
-    expect(["0", "181", "400"].every((text) => ok("TOEIC", text, true))).toBe(true);
-    expect(["401", "181.5"].some((text) => ok("TOEIC", text, true))).toBe(false);
+  it("TOEIC: Nghe–Đọc 10–990, Nói–Viết 0–400, bội số của 5", () => {
+    expect(["10", "450", "455", "990"].every((text) => ok("TOEIC", text))).toBe(true);
+    expect(["5", "9", "451", "991", "450.5"].some((text) => ok("TOEIC", text))).toBe(false);
+    expect(["0", "180", "185", "400"].every((text) => ok("TOEIC", text, true))).toBe(true);
+    expect(["181", "401", "182.5"].some((text) => ok("TOEIC", text, true))).toBe(false);
   });
 
   it("TOEFL: iBT 0–120, ITP 310–677, CBT 0–300, số nguyên", () => {
@@ -39,11 +39,12 @@ describe("thang điểm chứng chỉ ngoại ngữ (quy ước 29/11/2026)", ()
   });
 
   it("mức tối thiểu đạt chuẩn nằm trong thang nhập; điểm của hai bộ mẫu hợp lệ", () => {
-    for (const item of LANGUAGE_CERTS) {
+    for (const item of LANGUAGE_CERTS)
       expect(parseLanguageScore(String(item.min), item), item.id).toBe(item.min);
-      if (item.min2 !== undefined)
-        expect(parseLanguageScore(String(item.min2), item, true)).toBe(item.min2);
-    }
+    // TOEIC Nói–Viết: tối thiểu 181 (Bảng 5) không là bội số của 5 → điểm nhập được thấp nhất đạt là 185
+    const toeic = cert("TOEIC");
+    expect(languageResult("TOEIC", 450, parseLanguageScore("180", toeic, true)).state).toBe("fail");
+    expect(languageResult("TOEIC", 450, parseLanguageScore("185", toeic, true)).state).toBe("pass");
     const data = createSampleData();
     expect(parseLanguageScore("520", cert("TOEIC"))).toBe(data.conditions.langScore);
   });

@@ -142,27 +142,33 @@ export function DashboardScreen() {
           </div>
           <div className="well stat-strip">
             <div className="stat">
-              <div className="stat-label" title="GPA tổng (GPA tích lũy) của các học phần đã đạt">
-                <Icon name="heart" size={1} /> GPA tổng{" "}
-                <span className="stat-scale">(thang 10)</span>
+              <div className="stat-label" title="GPA tích lũy: chỉ tính các học phần đã đạt">
+                <Icon name="heart" size={1} /> GPA tích lũy{" "}
+                <span className="stat-scale">(hệ 10)</span>
               </div>
-              <div className="stat-value num">{formatGpa(stats.gpa)}</div>
+              <div className={`stat-value num${stats.gpa === null ? " is-empty" : ""}`}>
+                {formatGpa(stats.gpa)}
+              </div>
             </div>
             <div className="stat">
               <div
                 className="stat-label"
-                title={`GPA học kỳ hiện tại (HK${data.profile.currentSemester}): mọi học phần đã có điểm trong học kỳ`}
+                title={`GPA học kỳ hiện tại (HK${data.profile.currentSemester}): mọi học phần đã học trong học kỳ, cả Đạt và Chưa đạt`}
               >
                 <Icon name="heartTerm" size={1} /> GPA HK{data.profile.currentSemester}{" "}
-                <span className="stat-scale">(thang 10)</span>
+                <span className="stat-scale">(hệ 10)</span>
               </div>
-              <div className="stat-value num">{formatGpa(termGpa)}</div>
+              <div className={`stat-value num${termGpa === null ? " is-empty" : ""}`}>
+                {formatGpa(termGpa)}
+              </div>
             </div>
             <div className="stat">
               <div className="stat-label">
                 <Icon name="star" size={1} /> Hạng
               </div>
-              <div className="stat-value num">{rankOf(stats.gpa)}</div>
+              <div className={`stat-value num${stats.gpa === null ? " is-empty" : ""}`}>
+                {rankOf(stats.gpa)}
+              </div>
             </div>
             <div className="stat">
               <div className="stat-label">

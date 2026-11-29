@@ -10,8 +10,13 @@ import type { AppData, ClassEntry, CourseRecord, ExamEntry, SemesterInfo } from 
  * Các trường hợp được phủ (kiểm tra trong tests/unit/sample.test.ts):
  *  - Điểm HK1 đủ 8 bậc A+, A, B+, B, C (đạt) và D+, D, F (chưa đạt → danh sách “cần học lại”).
  *  - Học lại: môn rớt điểm F ở HK1 đang học lại ở HK2 (có lịch sử học lại, lọc “Học lại”).
- *  - Trạng thái Chưa học / Đang học / Học lại / Đã hoàn thành; một học phần chọn HK3 (vượt học kỳ
- *    hiện tại). GPA HK2 chưa có (chưa môn nào của HK2 có điểm), GPA HK1 tính cả môn chưa đạt.
+ *  - Trạng thái Chưa học / Đang học / Học lại / Đã hoàn thành; một học phần “Đang học” ở HK3 (vượt
+ *    học kỳ hiện tại → cảnh báo). Môn chưa có bản ghi hiện sẵn học kỳ đề cử của CTĐT.
+ *    GPA HK2 chưa có (chưa môn nào của HK2 có điểm), GPA HK1 tính cả môn chưa đạt.
+ *  - Môn tự chọn chưa đạt: Tâm lý đại cương rớt ở HK1, đã chọn Kinh tế đại cương thay thế (Điều 15.1c);
+ *    Nhiệm vụ nhắc “Chưa đạt – Học lại/Chọn HP khác” tới khi bỏ chọn môn rớt.
+ *  - Môn tự chọn đã học rồi bỏ chọn: Hóa đại cương 1 rớt ở HK1 (3.8), không còn tick (đã chọn môn KHTN
+ *    khác) – kết quả vẫn lưu làm lịch sử, tính vào GPA HK1, không tính TC/GPA tích lũy.
  *  - Học phần ở cả 4 khối; nhóm tự chọn đã chọn đủ, đang thiếu (Trái đất – Môi trường) và nhóm
  *    chọn qua hộp tìm kiếm (Phụ lục 1); phương án tốt nghiệp 3 có chọn học phần tốt nghiệp.
  *  - Giáo dục thể chất: Thể dục 1 đạt, Thể dục 2 đang học (điều kiện Thể chất: Chưa);
@@ -57,7 +62,9 @@ export function createSampleData(now = new Date()): AppData {
       MTH00021: { semester: 1, status: "done", score: 9.1 }, // A+
       CSC00004: { semester: 1, status: "done", score: 8.5 }, // A
       CSC10012: { semester: 1, status: "done", score: 7.8 }, // B+
-      BAA00005: { semester: 1, status: "done", score: 6.5 }, // B (tự chọn KHXH)
+      BAA00005: { semester: 1, status: "done", score: 6.5 }, // B (tự chọn KHXH, thay môn rớt)
+      BAA00006: { semester: 1, status: "done", score: 4.2 }, // D+ – tự chọn chưa đạt
+      CHE00001: { semester: 1, status: "done", score: 3.8 }, // D – đã bỏ chọn, chỉ còn lịch sử
       BAA00101: { semester: 1, status: "done", score: 5.4 }, // C
       BAA00102: { semester: 1, status: "done", score: 4.6 }, // D+ – chưa đạt
       MTH00045: { semester: 1, status: "done", score: 3.5 }, // D – chưa đạt
@@ -80,10 +87,10 @@ export function createSampleData(now = new Date()): AppData {
       // HK2 – đã chọn học kỳ nhưng chưa học
       MTH00052: { semester: 2, status: "todo", score: null },
       // HK3 – vượt học kỳ hiện tại (cảnh báo)
-      BIO00081: { semester: 3, status: "todo", score: null },
+      BIO00081: { semester: 3, status: "doing", score: null },
     },
     selections: {
-      "ge-social": ["BAA00005"],
+      "ge-social": ["BAA00006", "BAA00005"],
       "ge-math-elective": ["MTH00052"],
       "ge-science": ["PHY00001", "PHY00081", "BIO00081"],
       "major-elective": ["CSC10121", "CSC10105"],
@@ -258,15 +265,14 @@ export function createSampleData(now = new Date()): AppData {
 }
 
 /**
- * Bộ dữ liệu MẪU ĐÃ HOÀN THÀNH chương trình, do nhóm tự đặt. Sinh viên khóa K25 học chậm: thêm HK9
- * để học lại, hoàn thành ở HK9. Dùng để thử trạng thái cuối:
+ * Bộ dữ liệu MẪU ĐÃ HOÀN THÀNH chương trình (HK8), do nhóm tự đặt. Dùng để thử trạng thái cuối:
  *  - Đạt mọi học phần bắt buộc; mỗi nhóm tự chọn chọn vừa đủ TC; phương án tốt nghiệp Khóa luận.
  *  - Học dư một học phần tự chọn tự do: TC tích lũy vượt 138 (VD 142 / 138), thanh tiến độ đầy,
  *    đổi màu hoàn thành, còn lại 0 TC.
  *  - Thể dục 1, 2 đạt, GDQP-AN đạt, IELTS 6.0 (đạt chuẩn) → đủ điều kiện tốt nghiệp.
- *  - Học lại: một môn rớt 2 lần (HK1, HK3) rồi đạt ở HK9, một môn rớt ở HK2 rồi đạt ở HK9; số học
- *    kỳ của kế hoạch là 9 (thêm học kỳ), GPA HK9 tính từ hai môn học lại.
- *  - Lịch học HK9 và lịch thi đã qua (không còn lịch thi sắp tới).
+ *  - Học lại: một môn rớt 2 lần (HK1, HK3) rồi đạt ở HK8, một môn rớt ở HK2 rồi đạt ở HK4 (lịch sử
+ *    học lại); GPA HK8 tính các môn có điểm ở HK8.
+ *  - Lịch học HK8 và lịch thi đã qua (không còn lịch thi sắp tới).
  * Điểm cố định theo mã học phần (6.0–9.6, không ngẫu nhiên) để kết quả kiểm thử ổn định.
  */
 export function createCompletedSampleData(now = new Date()): AppData {
@@ -275,7 +281,7 @@ export function createCompletedSampleData(now = new Date()): AppData {
     const date = new Date(base.getFullYear(), base.getMonth(), base.getDate() + offset);
     return toDateInput(date);
   };
-  const last = 9;
+  const last = 8;
   const hkLast = mondayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7 * 15));
   const startOf = (semester: number) =>
     new Date(
@@ -329,7 +335,7 @@ export function createCompletedSampleData(now = new Date()): AppData {
   // Giáo dục thể chất (không tính vào 138 TC và GPA)
   records.BAA00021 = { semester: 1, status: "done", score: 8.0 };
   records.BAA00022 = { semester: 2, status: "done", score: 8.5 };
-  // Học lại: rớt 2 lần rồi đạt ở HK9; rớt 1 lần rồi đạt ở HK9.
+  // Học lại: rớt 2 lần rồi đạt ở HK8; rớt ở HK2 rồi đạt ở HK4.
   records.BAA00003 = {
     semester: last,
     status: "done",
@@ -340,7 +346,7 @@ export function createCompletedSampleData(now = new Date()): AppData {
     ],
   };
   records.CSC10004 = {
-    semester: last,
+    semester: 4,
     status: "done",
     score: 6.8,
     attempts: [{ semester: 2, score: 4.2 }],
@@ -365,9 +371,7 @@ export function createCompletedSampleData(now = new Date()): AppData {
     profile: {
       ...data.profile,
       name: "Cử nhân mẫu",
-      cohort: "K25",
       currentSemester: last,
-      semesterCount: last,
       semesters,
     },
     records,
@@ -384,13 +388,6 @@ export function createCompletedSampleData(now = new Date()): AppData {
     classes: [
       lesson("c1", { courseId: "BAA00003", day: 4, room: "E101", color: "#ffe66b" }),
       lesson("c2", {
-        courseId: "CSC10004",
-        day: 3,
-        room: "E202",
-        color: "#ffb0c8",
-        note: "Học lại",
-      }),
-      lesson("c3", {
         courseId: "CSC10251",
         day: 2,
         start: "13:30",
@@ -426,7 +423,7 @@ export const SAMPLES: { id: string; label: string; done: string; create: () => A
   },
   {
     id: "completed",
-    label: "Mẫu đã hoàn thành (HK9)",
+    label: "Mẫu đã hoàn thành (HK8)",
     done: "Đã nạp dữ liệu mẫu đã hoàn thành chương trình (minh họa).",
     create: () => createCompletedSampleData(),
   },

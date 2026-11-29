@@ -192,7 +192,10 @@ describe("Giáo dục thể chất (học phần điều kiện)", () => {
   it("thêm lịch được chọn Thể dục, trừ khi đã Miễn; học kỳ vượt quá thì nhắc", () => {
     const data = createDefaultData();
     expect(scheduleCourses(data).map((course) => course.id)).toContain("BAA00022");
+    // “Chưa học” ở học kỳ sau chỉ là kế hoạch; đã đánh dấu Đang học thì mới nhắc.
     data.records = { BAA00022: { semester: 3, status: "todo", score: null } };
+    expect(computeStats(data).aheadOfSemester).toEqual([]);
+    data.records = { BAA00022: { semester: 3, status: "doing", score: null } };
     expect(computeStats(data).aheadOfSemester.map((course) => course.id)).toEqual(["BAA00022"]);
     data.conditions = { ...data.conditions, pe: "exempt" };
     expect(scheduleCourses(data).map((course) => course.id)).not.toContain("BAA00022");

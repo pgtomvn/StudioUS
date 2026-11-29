@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { navigate, takeFocus } from "../../app/nav";
 import { Bar, Hud, Icon, Mascot, Modal, Panel, undoToast } from "../../components/ui";
 import {
@@ -14,6 +14,8 @@ import {
   activeGroups,
   computeStats,
   fold,
+  hasHistory,
+  isAheadOf,
   isStudying,
   peCourses,
   peState,
@@ -27,7 +29,9 @@ import {
   convertScore,
   isPass,
   languageResult,
+  parseLanguageScore,
   parseScore,
+  type LanguageCert,
 } from "../../domain/rules";
 import { actions, getState, useAppState } from "../../lib/store";
 import { keepWords } from "../../lib/text";
@@ -141,8 +145,10 @@ function CourseRow(props: { course: Course; group: CourseGroup; data: AppData; f
   const converted = hasScore ? convertScore(record.score!) : null;
   const passed = hasScore && isPass(record.score);
   const current = data.profile.currentSemester;
-  const ahead = chosen && record.semester !== null && record.semester > current;
+  const ahead = chosen && isAheadOf(record, current);
   const attempts = record.attempts?.length ?? 0;
+  /** Đã học rồi bỏ chọn (VD rớt rồi chọn học phần khác): kết quả giữ làm lịch sử, không tính TC/GPA. */
+  const dropped = !chosen && group.mode === "elective" && hasHistory(data.records[course.id]);
   const [history, setHistory] = useState(false);
 
   // Thao tác làm mất kết quả đã nhập: làm ngay, cho hoàn tác trong 10 giây (không hỏi xác nhận).
@@ -182,7 +188,7 @@ function CourseRow(props: { course: Course; group: CourseGroup; data: AppData; f
   };
 
   const classes = ["course-row"];
-  if (hasScore && !passed) classes.push("is-failed");
+  if (chosen && hasScore && !passed) classes.push("is-failed");
   if (ahead) classes.push("is-warn");
   if (!chosen) classes.push("is-unchosen");
   if (props.focus) classes.push("is-focus");
@@ -216,21 +222,42 @@ function CourseRow(props: { course: Course; group: CourseGroup; data: AppData; f
       <span className="c-code">{course.id}</span>
       <span className="c-name">
         {keepWords(course.name)}
-        {(course.note || course.origin || other) && (
+        {(course.plan.length > 0 || course.note || course.origin || other) && (
           <small className="c-plan">
-            {[course.note, course.origin, other && `đã chọn ở “${other.title}”`]
+            {[
+              // học kỳ đề cử của CTĐT (mục 8); ô Học kỳ đặt sẵn theo học kỳ đầu tiên
+              course.plan.length > 0 &&
+                `CTĐT: ${course.plan.map((semester) => `HK${semester}`).join(", ")}`,
+              course.note,
+              course.origin,
+              other && `đã chọn ở “${other.title}”`,
+            ]
               .filter(Boolean)
               .join(" · ")}
           </small>
         )}
-        {attempts > 0 && (
+        {dropped ? (
           <button
             className="c-history"
-            title="Xem các lần học trước của học phần"
+            title="Học phần đã học nhưng không còn chọn: xem kết quả đã lưu"
             onClick={() => setHistory(true)}
           >
-            ↻ Học {attempts + 1} lần · Lịch sử học lại
+            ↻ Đã học, không còn chọn
+            {hasScore
+              ? ` · HK${record.semester} · ${record.score} ${passed ? "Đạt" : "Chưa đạt"}`
+              : ""}{" "}
+            · Lịch sử học
           </button>
+        ) : (
+          attempts > 0 && (
+            <button
+              className="c-history"
+              title="Xem các lần học trước của học phần"
+              onClick={() => setHistory(true)}
+            >
+              ↻ Học {attempts + 1} lần · Lịch sử học lại
+            </button>
+          )
         )}
       </span>
       <span className="c-tc c-center">
@@ -317,7 +344,9 @@ function CourseRow(props: { course: Course; group: CourseGroup; data: AppData; f
           </button>
         </div>
       )}
-      {history && <RetakeHistory course={course} onClose={() => setHistory(false)} />}
+      {history && (
+        <RetakeHistory course={course} dropped={dropped} onClose={() => setHistory(false)} />
+      )}
     </div>
   );
 }
@@ -325,12 +354,17 @@ function CourseRow(props: { course: Course; group: CourseGroup; data: AppData; f
 /** Bỏ tick học phần tự chọn đã có kết quả: xóa ngay, cho hoàn tác (tick lại và trả kết quả). */
 function untickWithUndo(group: CourseGroup, course: Course) {
   const before = getState().data;
+  const kept = hasHistory(before.records[course.id]);
   actions.toggleSelection(group.id, course.id, false);
-  undoToast(`Đã bỏ chọn ${course.name} (xóa học kỳ, trạng thái, điểm).`, () =>
-    actions.restore(before, {
-      records: [course.id],
-      select: { groupId: group.id, courseId: course.id },
-    }),
+  undoToast(
+    kept
+      ? `Đã bỏ chọn ${course.name}; kết quả đã học vẫn được lưu trong lịch sử học.`
+      : `Đã bỏ chọn ${course.name} (xóa học kỳ, trạng thái).`,
+    () =>
+      actions.restore(before, {
+        records: [course.id],
+        select: { groupId: group.id, courseId: course.id },
+      }),
   );
 }
 
@@ -583,7 +617,7 @@ function GraduationChooser({ data }: { data: AppData }) {
     setChoosing(false);
     if (hasResults)
       undoToast(
-        `Đã đổi phương án tốt nghiệp; kết quả của “${chosen?.name ?? "phương án cũ"}” đã xóa.`,
+        `Đã đổi phương án tốt nghiệp “${chosen?.name ?? "phương án cũ"}”; học phần đã có điểm vẫn được lưu trong lịch sử học.`,
         () =>
           actions.restore(before, {
             gradOption: true,
@@ -761,35 +795,146 @@ function PeSection(props: {
   );
 }
 
-function NumberCommit(props: {
+/** Chỉ giữ chữ số và một dấu thập phân (“.” hoặc “,”): ô điểm chứng chỉ chỉ nhận số. */
+export function onlyNumber(text: string): string {
+  const cleaned = text.replace(/[^0-9.,]/g, "");
+  const index = cleaned.search(/[.,]/);
+  return index < 0
+    ? cleaned
+    : cleaned.slice(0, index + 1) + cleaned.slice(index + 1).replace(/[.,]/g, "");
+}
+
+/**
+ * Ô điểm chứng chỉ: chỉ nhận số, kiểm theo thang của loại chứng chỉ (`parseLanguageScore`). Kết quả
+ * cập nhật ngay khi gõ (số sai thang → bỏ điểm đã lưu, kết quả “CHƯA NHẬP”); rời ô hoặc Enter mà
+ * vẫn sai thì viền đỏ, giữ chữ đã nhập để sửa và báo khoảng điểm bên dưới như ô điểm học phần.
+ */
+function LanguageScoreInput(props: {
   value: number | null;
-  max: number;
+  cert: LanguageCert;
+  second?: boolean;
   label: string;
   onCommit: (value: number | null) => void;
+  onBad: (bad: boolean) => void;
 }) {
+  const [text, setText] = useState(props.value === null ? "" : String(props.value));
+  const [bad, setBad] = useState(false);
+  /** Giá trị ô này vừa ghi, để không xóa chữ sai khi kho trả về null. */
+  const mine = useRef<number | null | undefined>(undefined);
+  useEffect(() => {
+    if (props.value === mine.current) return;
+    setText(props.value === null ? "" : String(props.value));
+    setBad(false);
+  }, [props.value]);
+  const check = (current: string) => {
+    const value = current === "" ? null : parseLanguageScore(current, props.cert, props.second);
+    return { value, invalid: current !== "" && value === null };
+  };
+  const flag = (invalid: boolean) => {
+    setBad(invalid);
+    props.onBad(invalid);
+  };
+  /** Gõ: ghi ngay (số sai → bỏ điểm đã lưu) nên kết quả không còn là của điểm cũ; sửa đúng thì tắt lỗi. */
+  const change = (raw: string) => {
+    const next = onlyNumber(raw);
+    setText(next);
+    const { value, invalid } = check(next);
+    if (!invalid) flag(false);
+    mine.current = value;
+    if (value !== props.value) props.onCommit(value);
+  };
   return (
     <input
-      key={String(props.value)}
-      className="input"
+      className={`input${bad ? " is-error" : ""}`}
       inputMode="decimal"
       aria-label={props.label}
+      aria-invalid={bad}
       placeholder={props.label}
-      defaultValue={props.value ?? ""}
-      onBlur={(event) => {
-        const text = event.target.value.trim().replace(",", ".");
-        const value = Number(text);
-        const valid = text !== "" && Number.isFinite(value) && value >= 0 && value <= props.max;
-        props.onCommit(valid ? value : null);
-        if (!valid) event.target.value = "";
-      }}
+      value={text}
+      onChange={(event) => change(event.target.value)}
+      // Báo lỗi khi rời ô hoặc bấm Enter (như ô điểm học phần), không báo khi đang gõ dở
+      onBlur={() => flag(check(text).invalid)}
+      onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
     />
+  );
+}
+
+/** Chọn chứng chỉ và nhập điểm; đổi loại chứng chỉ thì dựng lại (xóa điểm và lỗi cũ). */
+function LanguageField({ conditions }: { conditions: AppData["conditions"] }) {
+  const language = languageResult(conditions.langType, conditions.langScore, conditions.langScore2);
+  const cert = language.cert ?? LANGUAGE_CERTS[0];
+  const two = cert.min2 !== undefined;
+  const [bad, setBad] = useState<[boolean, boolean]>([false, false]);
+  return (
+    <div>
+      <div className="field-label">Chứng chỉ ngoại ngữ đầu ra</div>
+      <div className={`lang-row${two ? " has-two" : ""}`}>
+        <select
+          className="select"
+          aria-label="Loại chứng chỉ"
+          value={conditions.langType}
+          onChange={(event) =>
+            actions.setConditions({
+              langType: event.target.value,
+              langScore: null,
+              langScore2: null,
+            })
+          }
+        >
+          {LANGUAGE_CERTS.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </select>
+        <LanguageScoreInput
+          value={conditions.langScore}
+          cert={cert}
+          label={cert.label}
+          onCommit={(langScore) => actions.setConditions({ langScore })}
+          onBad={(value) => setBad((current) => [value, current[1]])}
+        />
+        {two && (
+          <LanguageScoreInput
+            value={conditions.langScore2}
+            cert={cert}
+            second
+            label={cert.label2 ?? "Điểm 2"}
+            onCommit={(langScore2) => actions.setConditions({ langScore2 })}
+            onBad={(value) => setBad((current) => [current[0], value])}
+          />
+        )}
+        {language.state === "pass" && <span className="badge good">ĐẠT CHUẨN</span>}
+        {language.state === "fail" && (
+          <span className="badge bad" title={`Tối thiểu ${cert.display}`}>
+            CHƯA ĐẠT
+          </span>
+        )}
+        {language.state === "empty" && <span className="badge">CHƯA NHẬP</span>}
+        {/* Cảnh báo khoảng điểm như ô điểm học phần; mỗi ô sai một dòng */}
+        {(bad[0] || bad[1]) && (
+          <div className="lang-errors" role="alert">
+            {bad[0] && (
+              <span className="field-error">
+                {two ? `${cert.rule}` : `${cert.name}: ${cert.rule}`}. Vui lòng nhập lại.
+              </span>
+            )}
+            {bad[1] && <span className="field-error">{cert.rule2}. Vui lòng nhập lại.</span>}
+          </div>
+        )}
+      </div>
+      <div className="field-hint">Tối thiểu: {cert.display}</div>
+      {CONDITION_COURSES.english.map((line) => (
+        <div key={line} className="field-hint">
+          {line}
+        </div>
+      ))}
+    </div>
   );
 }
 
 function ConditionsPanel({ data }: { data: AppData }) {
   const { conditions } = data;
-  const language = languageResult(conditions.langType, conditions.langScore, conditions.langScore2);
-  const cert = language.cert;
   return (
     // id để các dòng GDQP, ngoại ngữ ở Nhiệm vụ cuộn tới đây
     <div id="group-conditions">
@@ -811,56 +956,7 @@ function ConditionsPanel({ data }: { data: AppData }) {
             value={conditions.defense}
             onChange={(defense) => actions.setConditions({ defense })}
           />
-          <div>
-            <div className="field-label">Chứng chỉ ngoại ngữ đầu ra</div>
-            <div className={`lang-row${cert?.min2 !== undefined ? " has-two" : ""}`}>
-              <select
-                className="select"
-                aria-label="Loại chứng chỉ"
-                value={conditions.langType}
-                onChange={(event) =>
-                  actions.setConditions({
-                    langType: event.target.value,
-                    langScore: null,
-                    langScore2: null,
-                  })
-                }
-              >
-                {LANGUAGE_CERTS.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-              <NumberCommit
-                value={conditions.langScore}
-                max={cert?.max ?? 0}
-                label={cert?.label ?? "Điểm"}
-                onCommit={(langScore) => actions.setConditions({ langScore })}
-              />
-              {cert?.min2 !== undefined && (
-                <NumberCommit
-                  value={conditions.langScore2}
-                  max={cert.max2 ?? 0}
-                  label={cert.label2 ?? "Điểm 2"}
-                  onCommit={(langScore2) => actions.setConditions({ langScore2 })}
-                />
-              )}
-              {language.state === "pass" && <span className="badge good">ĐẠT CHUẨN</span>}
-              {language.state === "fail" && (
-                <span className="badge bad" title={`Tối thiểu ${cert?.display}`}>
-                  CHƯA ĐẠT
-                </span>
-              )}
-              {language.state === "empty" && <span className="badge">CHƯA NHẬP</span>}
-            </div>
-            <div className="field-hint">Tối thiểu: {cert?.display}</div>
-            {CONDITION_COURSES.english.map((line) => (
-              <div key={line} className="field-hint">
-                {line}
-              </div>
-            ))}
-          </div>
+          <LanguageField key={conditions.langType} conditions={conditions} />
         </div>
       </Panel>
     </div>
@@ -1024,13 +1120,7 @@ export function CoursesScreen() {
   return (
     <>
       <Hud />
-      <div className="screen-head">
-        <h1 className="screen-title display">Học phần</h1>
-        <button className="btn calc-open" onClick={() => setCalculator(true)}>
-          <Icon name="calculator" size={1.5} /> Công cụ tính điểm
-        </button>
-      </div>
-      {calculator && <ScoreCalculator onClose={() => setCalculator(false)} />}
+      <h1 className="screen-title display">Học phần</h1>
 
       <div className="stat-trio">
         {[
@@ -1083,9 +1173,16 @@ export function CoursesScreen() {
           Lọc{filtering ? " •" : ""}
         </button>
       </div>
-      <div className="filter-count">
-        Hiển thị: {visible} / {total} học phần
+      {/* Dưới bộ lọc: nút Công cụ tính điểm bên trái, số học phần đang hiện bên phải */}
+      <div className="filter-under">
+        <button className="btn calc-open" onClick={() => setCalculator(true)}>
+          <Icon name="calculator" size={1.5} /> Công cụ tính điểm
+        </button>
+        <div className="filter-count">
+          Hiển thị: {visible} / {total} học phần
+        </div>
       </div>
+      {calculator && <ScoreCalculator onClose={() => setCalculator(false)} />}
 
       {stats.scoredCount === 0 && !filtering && (
         <Panel className="hint-bar">

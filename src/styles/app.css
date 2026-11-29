@@ -1281,7 +1281,7 @@ input[type="time"] {
 }
 .stat-strip {
   display: grid;
-  /* GPA tổng, GPA học kỳ và Hạng chia đều một hàng; Kinh nghiệm (thanh tiến độ) một hàng riêng */
+  /* GPA tích lũy, GPA học kỳ và Hạng chia đều một hàng; Kinh nghiệm (thanh tiến độ) một hàng riêng */
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px 18px;
 }
@@ -1308,13 +1308,18 @@ input[type="time"] {
 .stat-value {
   text-transform: uppercase;
 }
-/* “(thang 10)” sau nhãn GPA: chữ thường, nhỏ hơn */
+/* “CHƯA CÓ” nhỏ hơn số để ba ô GPA tích lũy, GPA học kỳ, Hạng không dính vào nhau */
+.stat-value.is-empty {
+  font-size: 1.35rem;
+  line-height: 2.6rem;
+}
+/* “(hệ 10)” sau nhãn GPA: chữ thường, nhỏ hơn */
 .stat-label .stat-scale {
   text-transform: none;
   font-size: 0.85em;
   opacity: 0.85;
 }
-/* “(thang 10)” cùng hàng với nhãn, không xuống dòng */
+/* “(hệ 10)” cùng hàng với nhãn, không xuống dòng */
 .stat-strip .stat-label {
   white-space: nowrap;
   gap: 4px;
@@ -1325,6 +1330,13 @@ input[type="time"] {
    một hàng, Hạng xuống hàng dưới; thẻ đủ rộng thì ba ô chia đều. */
 .profile-card {
   container-type: inline-size;
+}
+/* Điện thoại rất hẹp (≈ 320 px): không đủ chỗ thì mới cho “(hệ 10)” xuống dòng, tránh tràn ngang */
+@container (max-width: 285px) {
+  .stat-strip .stat-label {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
 }
 @container (max-width: 540px) {
   .stat-strip {
@@ -2014,6 +2026,21 @@ input[type="time"] {
 }
 .lang-row .badge {
   justify-self: start;
+}
+/* Cảnh báo khoảng điểm chứng chỉ: hộp đỏ giống ô điểm học phần, nằm hàng riêng dưới các ô */
+.lang-errors {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.lang-errors .field-error {
+  padding: 2px 6px;
+  background: var(--bad);
+  color: var(--bad-ink);
+  box-shadow: 0 0 0 2px var(--line);
+  line-height: 1.35;
 }
 
 /* ============================================================ màn hình TKB & Lịch thi */
@@ -2757,6 +2784,9 @@ input[type="time"] {
     /* điện thoại: hai GPA một hàng, Hạng một hàng, Kinh nghiệm một hàng */
     grid-template-columns: 1fr 1fr;
   }
+  .stat-strip {
+    column-gap: 10px;
+  }
   .stat-strip .stat:nth-child(3) {
     grid-column: 1 / -1;
   }
@@ -3217,13 +3247,16 @@ input[type="time"] {
 }
 
 /* ============================================================ góp ý 28/11 (UIBUILD-25) */
-/* Tiêu đề trang Học phần kèm nút Tính thử điểm */
-.screen-head {
+/* Dưới bộ lọc trang Học phần: nút Công cụ tính điểm (trái), số học phần đang hiện (phải) */
+.filter-under {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 16px;
+  margin: 4px;
+}
+.filter-under .filter-count {
+  margin-left: auto;
 }
 .calc-open {
   display: inline-flex;
@@ -3289,7 +3322,13 @@ input[type="time"] {
 .calc-cell .input {
   width: 100%;
 }
-.calc-cell .field-error {
+.calc-row-error {
+  grid-column: 1 / -1;
+  justify-self: end;
+  margin-right: 44px;
+}
+.calc-cell .field-error,
+.calc-row-error {
   margin-top: 4px;
   padding: 2px 6px;
   background: var(--bad);
@@ -3338,6 +3377,12 @@ input[type="time"] {
 .calc-score {
   font-size: 2rem;
   line-height: 1.1;
+}
+.calc-score-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 4px;
 }
 .calc-result .badge {
   padding: 4px 14px;

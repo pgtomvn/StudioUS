@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { COURSE_BY_ID, GROUP_BY_ID, GROUPS, PE_GROUP } from "../data/curriculum";
-import { peState, semesterCount } from "../domain/progress";
+import { hasHistory, peState, recordOf, semesterCount } from "../domain/progress";
 import { isPass } from "../domain/rules";
 import { affection, affectionLines, react } from "./mascot";
 import type {
@@ -62,9 +62,18 @@ function emit() {
   for (const listener of listeners) listener();
 }
 
+/**
+ * Ghi dữ liệu. Mốc “Lưu lần cuối” chỉ đổi khi ghi vào LocalStorage thành công; ghi thất bại (hết
+ * dung lượng, bị chặn…) thì vẫn giữ thay đổi trong phiên này nhưng giữ mốc của lần ghi thành công
+ * trước đó, để không hiện như đã lưu (lỗi LS-12).
+ */
 function commit(data: AppData) {
-  const next = { ...data, meta: { ...data.meta, lastSavedAt: new Date().toISOString() } };
-  state = { ...state, data: next, saveOk: saveData(kv, next) };
+  const stamped = { ...data, meta: { ...data.meta, lastSavedAt: new Date().toISOString() } };
+  const saveOk = saveData(kv, stamped);
+  const next = saveOk
+    ? stamped
+    : { ...data, meta: { ...data.meta, lastSavedAt: state.data.meta.lastSavedAt } };
+  state = { ...state, data: next, saveOk };
   emit();
 }
 
@@ -156,11 +165,8 @@ export const actions = {
    * chưa có học kỳ thì không có trạng thái, chưa "Đã hoàn thành" thì không có điểm.
    */
   setRecord(courseId: string, patch: Partial<CourseRecord>) {
-    const previous = state.data.records[courseId] ?? {
-      semester: null,
-      status: "todo",
-      score: null,
-    };
+    // Chưa có bản ghi: bắt đầu từ học kỳ đề cử của CTĐT đang hiện sẵn trên màn hình.
+    const previous = recordOf(state.data, courseId);
     const next: CourseRecord = { ...previous, ...patch };
     if (next.semester === null) next.status = "todo";
     if (next.status !== "done") next.score = null;
@@ -263,7 +269,9 @@ export const actions = {
     if (!group || group.mode !== "elective" || !group.courseIds.includes(courseId)) return;
     const current = state.data.selections[groupId] ?? [];
     const records = { ...state.data.records };
-    if (!selected) delete records[courseId];
+    // Bỏ chọn: học phần đã học (có điểm hoặc lịch sử học lại) vẫn giữ kết quả làm lịch sử; chỉ xóa
+    // học kỳ/trạng thái của học phần chưa có điểm. Tick lại thì kết quả cũ hiện lại.
+    if (!selected && !hasHistory(records[courseId])) delete records[courseId];
     if (selected)
       react({
         face: "happy",
@@ -283,14 +291,17 @@ export const actions = {
       },
     });
   },
-  /** Đổi phương án tốt nghiệp: xóa kết quả và lựa chọn của phương án cũ. */
+  /**
+   * Đổi phương án tốt nghiệp: bỏ lựa chọn của phương án cũ, xóa kết quả chưa có điểm; học phần đã
+   * học (có điểm, lịch sử học lại) vẫn giữ làm lịch sử.
+   */
   setGradOption(option: GradOptionId | null) {
     const records = { ...state.data.records };
     const selections = { ...state.data.selections };
     for (const group of GROUPS)
       if (group.gradOption && group.gradOption === state.data.gradOption) {
         const ids = group.mode === "required" ? group.courseIds : (selections[group.id] ?? []);
-        for (const id of ids) delete records[id];
+        for (const id of ids) if (!hasHistory(records[id])) delete records[id];
         delete selections[group.id];
       }
     commit({ ...state.data, gradOption: option, records, selections });

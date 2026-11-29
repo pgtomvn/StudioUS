@@ -24,10 +24,43 @@ import {
   languageResult,
 } from "./rules";
 
-export const EMPTY_RECORD: CourseRecord = { semester: null, status: "todo", score: null };
+/** Học kỳ đề cử của CTĐT (mục 8): học kỳ đầu tiên trong kế hoạch; null nếu CTĐT không xếp lịch. */
+export function plannedSemester(courseId: string): number | null {
+  return COURSE_BY_ID.get(courseId)?.plan[0] ?? null;
+}
 
+/**
+ * Kết quả của học phần. Chưa có bản ghi thì học kỳ đặt sẵn theo học kỳ đề cử của CTĐT (người dùng
+ * đổi được); bản ghi đã lưu (kể cả đã bỏ chọn học kỳ) được giữ nguyên.
+ */
 export function recordOf(data: AppData, courseId: string): CourseRecord {
-  return data.records[courseId] ?? EMPTY_RECORD;
+  return (
+    data.records[courseId] ?? {
+      semester: plannedSemester(courseId),
+      status: "todo",
+      score: null,
+    }
+  );
+}
+
+/**
+ * Học phần đã bắt đầu học (đang học, học lại, đã hoàn thành) ở học kỳ lớn hơn học kỳ hiện tại.
+ * Học phần “Chưa học” đặt ở học kỳ sau chỉ là kế hoạch (VD học kỳ đề cử), không cảnh báo.
+ */
+export function isAheadOf(record: CourseRecord, current: number): boolean {
+  return record.status !== "todo" && record.semester !== null && record.semester > current;
+}
+
+/** Học phần thuộc 138 TC (mọi nhóm của CTĐT, không gồm Thể dục). */
+const CURRICULUM_IDS = new Set(GROUPS.flatMap((group) => group.courseIds));
+
+/**
+ * Bản ghi có lịch sử học: đã hoàn thành có điểm, hoặc có lần học trước. Bỏ chọn học phần tự chọn
+ * (hay đổi phương án tốt nghiệp) vẫn giữ bản ghi này; chỉ xóa bản ghi chưa có điểm.
+ */
+export function hasHistory(record: CourseRecord | undefined): boolean {
+  if (!record) return false;
+  return (record.status === "done" && record.score !== null) || (record.attempts?.length ?? 0) > 0;
 }
 
 /** Đang học: lần đầu (doing) hoặc đang học lại (retake). */
@@ -48,8 +81,11 @@ export function semesterCount(profile: Profile): number {
 /**
  * GPA của một học kỳ (hệ 10) = Σ(TC × điểm hệ 10) / Σ TC của mọi học phần có điểm trong học kỳ đó,
  * kể cả học phần chưa đạt và lần học trước của học phần học lại. Chỉ xét học phần thuộc 138 TC
- * (không tính Thể dục, GDQP, Ngoại ngữ). Báo cáo chỉ nêu xếp loại theo Bảng 4 cho điểm trung bình
- * học kỳ, không ghi công thức – cách tính này chưa đối chiếu Quy chế (xem docs/data-sources.md).
+ * (không tính Thể dục, GDQP, Ngoại ngữ). Người dùng chốt ngày 29/11/2026: GPA học kỳ tính mọi học
+ * phần đã học trong học kỳ (cả Đạt và Chưa đạt), GPA tích lũy chỉ tính học phần Đạt. Học lại: điểm
+ * lần học cuối là điểm chính thức (Điều 15.1a Quy chế, ảnh người dùng gửi).
+ * Gồm cả học phần tự chọn đã học rồi bỏ chọn (VD rớt rồi chọn học phần khác thay thế, Điều 15.1c):
+ * kết quả vẫn lưu làm lịch sử nên vẫn thuộc học kỳ đã học.
  */
 export function semesterGpa(
   data: AppData,
@@ -57,8 +93,9 @@ export function semesterGpa(
 ): { gpa: number | null; credits: number } {
   let credits = 0;
   let sum = 0;
-  for (const { course } of activeEntries(data)) {
-    const record = recordOf(data, course.id);
+  for (const [id, record] of Object.entries(data.records)) {
+    const course = COURSE_BY_ID.get(id);
+    if (!course || !CURRICULUM_IDS.has(id)) continue;
     const tries = [
       ...(record.attempts ?? []),
       ...(record.status === "done" ? [{ semester: record.semester, score: record.score }] : []),
@@ -221,8 +258,7 @@ export function computeStats(data: AppData): Stats {
   for (const { course, group } of entries) {
     const record = recordOf(data, course.id);
     if (isStudying(record)) doing += course.credits;
-    if (record.semester !== null && record.semester > data.profile.currentSemester)
-      aheadOfSemester.push(course);
+    if (isAheadOf(record, data.profile.currentSemester)) aheadOfSemester.push(course);
     if (record.status === "done" && record.score !== null) {
       scoredCount += 1;
       // GPA tích lũy chỉ tính các học phần đã đạt (chia cho TC tích lũy, F-03).
@@ -239,8 +275,11 @@ export function computeStats(data: AppData): Stats {
       blockName: blockLabel(group.block),
       kind: course.kind,
       subject: course.name,
+      // Môn tự chọn chưa đạt: học lại hoặc chọn học phần tự chọn khác thay thế (Điều 15.1c).
       message: failed
-        ? "Chưa đạt – cần học lại."
+        ? group.mode === "elective"
+          ? "Chưa đạt – Học lại/Chọn HP khác."
+          : "Chưa đạt – cần học lại."
         : record.status === "retake"
           ? "Đang học lại."
           : record.status === "doing"
@@ -327,8 +366,7 @@ export function computeStats(data: AppData): Stats {
   if (data.conditions.pe !== "exempt")
     for (const course of peCourses()) {
       const record = recordOf(data, course.id);
-      if (record.semester !== null && record.semester > data.profile.currentSemester)
-        aheadOfSemester.push(course);
+      if (isAheadOf(record, data.profile.currentSemester)) aheadOfSemester.push(course);
     }
   warnings.sort(
     (a, b) =>

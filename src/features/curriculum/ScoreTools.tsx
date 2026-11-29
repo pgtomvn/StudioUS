@@ -38,15 +38,22 @@ const freshState = (): CalcState => ({
 /** Giữ số đã nhập khi đóng rồi mở lại trong cùng phiên (không lưu vào dữ liệu học tập). */
 let saved: CalcState | null = null;
 
-/** Số từ 0 đến `max`, chấp nhận dấu "," hoặc "."; rỗng hoặc sai trả null. */
-function readNumber(text: string, max: number): number | null {
+/**
+ * Số từ 0 đến `max`, chấp nhận dấu "," hoặc "."; `decimals` giới hạn số chữ số thập phân
+ * (điểm thành phần: 1 chữ số, như ô điểm học phần). Rỗng hoặc sai trả null.
+ */
+function readNumber(text: string, max: number, decimals?: number): number | null {
   const cleaned = text.trim().replace(",", ".");
-  if (!/^\d+(\.\d+)?$/.test(cleaned)) return null;
+  const fraction = decimals === undefined ? "[0-9]+" : `[0-9]{1,${decimals}}`;
+  if (!new RegExp(`^[0-9]+([.]${fraction})?$`).test(cleaned)) return null;
   const value = Number(cleaned);
   return value <= max ? value : null;
 }
+/** Điểm thành phần nhập tối đa 1 chữ số thập phân (người dùng chốt 29/11/2026). */
+const SCORE_DECIMALS = 1;
 /** Điểm cộng tối đa (người dùng chốt 28/11/2026). */
 export const BONUS_MAX = 1;
+/** Làm tròn đến hàng phần mười (người dùng chốt 29/11/2026). */
 const round1 = (value: number) => Math.round((value + 1e-9) * 10) / 10;
 const show = (value: number) => String(Math.round(value * 100) / 100);
 
@@ -71,7 +78,7 @@ export function sectionScore(section: { parts: { weight: string; score: string }
       missing += 1;
       continue;
     }
-    const score = readNumber(item.score, 10);
+    const score = readNumber(item.score, 10, SCORE_DECIMALS);
     if (score === null) badScore = true;
     else sum += (weight ?? 0) * score;
   }
@@ -81,7 +88,7 @@ export function sectionScore(section: { parts: { weight: string; score: string }
 
 /**
  * Điểm học phần = Lý thuyết × trọng số LT + Thực hành × trọng số TH, cộng thẳng điểm cộng vào kết
- * quả, tối đa 10, làm tròn 1 chữ số thập phân (cách làm tròn điểm học phần như ô nhập điểm).
+ * quả, tối đa 10, làm tròn đến hàng phần mười (1 chữ số thập phân).
  */
 export function computeCourseScore(state: CalcState): {
   raw: number | null;
@@ -107,7 +114,8 @@ export function computeCourseScore(state: CalcState): {
       errors.push(
         `${label}: tổng trọng số các thành phần phải bằng 100% (đang ${show(result.weightSum)}%).`,
       );
-    if (result.badScore) errors.push(`${label}: điểm là số từ 0 đến 10.`);
+    if (result.badScore)
+      errors.push(`${label}: điểm là số từ 0 đến 10, tối đa 1 chữ số thập phân.`);
     else if (result.missing > 0)
       errors.push(`${label}: còn ${result.missing} thành phần chưa nhập điểm.`);
     if (result.score !== null) total += (weight * result.score) / 100;
@@ -123,15 +131,20 @@ export function computeCourseScore(state: CalcState): {
  * Ô nhập số của công cụ tính thử: nhập ngoài khoảng (VD -5, 11) thì viền đỏ và báo lỗi ngay dưới ô,
  * giống ô điểm ở bảng học phần.
  */
+const isBad = (value: string, max: number, decimals?: number) =>
+  value.trim() !== "" && readNumber(value, max, decimals) === null;
+
 function NumberInput(props: {
   value: string;
   max: number;
+  decimals?: number;
   label: string;
   placeholder: string;
-  error: string;
+  /** Câu báo lỗi dưới ô; bỏ trống khi hàng tự báo lỗi bên dưới (ô hẹp trong bảng thành phần). */
+  error?: string;
   onChange: (value: string) => void;
 }) {
-  const bad = props.value.trim() !== "" && readNumber(props.value, props.max) === null;
+  const bad = isBad(props.value, props.max, props.decimals);
   return (
     <span className="calc-cell">
       <input
@@ -143,7 +156,7 @@ function NumberInput(props: {
         value={props.value}
         onChange={(event) => props.onChange(event.target.value)}
       />
-      {bad && <span className="field-error">{props.error}</span>}
+      {bad && props.error && <span className="field-error">{props.error}</span>}
     </span>
   );
 }
@@ -189,7 +202,6 @@ function SectionEditor(props: {
             label={`${props.label} – ${item.name}: trọng số (%)`}
             placeholder="%"
             max={100}
-            error="Trọng số 0–100"
             value={item.weight}
             onChange={(weight) => setPart(item.id, { weight })}
           />
@@ -197,7 +209,7 @@ function SectionEditor(props: {
             label={`${props.label} – ${item.name}: điểm`}
             placeholder="0–10"
             max={10}
-            error="Điểm 0–10"
+            decimals={SCORE_DECIMALS}
             value={item.score}
             onChange={(score) => setPart(item.id, { score })}
           />
@@ -212,6 +224,17 @@ function SectionEditor(props: {
           >
             ✕
           </button>
+          {/* Lỗi của hàng: một dòng dưới các ô, căn phải (ô số hẹp nên không báo trong ô) */}
+          {(isBad(item.weight, 100) || isBad(item.score, 10, SCORE_DECIMALS)) && (
+            <span className="field-error calc-row-error" role="alert">
+              {[
+                isBad(item.weight, 100) && "Trọng số 0–100",
+                isBad(item.score, 10, SCORE_DECIMALS) && "Điểm 0–10, tối đa 1 chữ số thập phân",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          )}
         </div>
       ))}
       <div className="calc-foot">
@@ -242,7 +265,6 @@ export function ScoreCalculator({ onClose }: { onClose: () => void }) {
     setState(next);
   };
   const result = computeCourseScore(state);
-  const converted = result.final === null ? null : convertScore(result.final);
   const passed = result.final !== null && isPass(result.final);
 
   return (
@@ -322,25 +344,19 @@ export function ScoreCalculator({ onClose }: { onClose: () => void }) {
             ))}
           </ul>
         ) : (
-          <>
-            <div>
-              <span className="field-label">Điểm học phần</span>
+          <div>
+            <span className="field-label">Điểm học phần (hệ 10)</span>
+            {/* Kết quả đứng ngay sau điểm, canh giữa theo chiều cao con số */}
+            <div className="calc-score-row">
               <b className="calc-score num">{result.final.toFixed(1)}</b>
-              {result.raw !== null && round1(result.raw) !== result.raw && result.raw <= 10 && (
-                <small className="dim"> (chưa làm tròn: {show(result.raw)})</small>
-              )}
-              {result.raw !== null && result.raw > 10 && (
-                <small className="dim"> (đã giới hạn ở 10)</small>
-              )}
+              <span className={`badge ${passed ? "good" : "bad"}`}>
+                {passed ? "ĐẠT" : "CHƯA ĐẠT"}
+              </span>
             </div>
-            <div>
-              <span className="field-label">Hệ 4</span>
-              <b className="calc-score num">{converted!.point4.toFixed(1)}</b>
-            </div>
-            <span className={`badge ${passed ? "good" : "bad"}`}>
-              {passed ? "ĐẠT" : "CHƯA ĐẠT"}
-            </span>
-          </>
+            {result.raw !== null && result.raw > 10 && (
+              <small className="dim">Đã giới hạn ở 10.</small>
+            )}
+          </div>
         )}
       </div>
     </Modal>
@@ -367,7 +383,16 @@ function ResultCells({ score }: { score: number | null }) {
   );
 }
 
-export function RetakeHistory({ course, onClose }: { course: Course; onClose: () => void }) {
+export function RetakeHistory({
+  course,
+  dropped = false,
+  onClose,
+}: {
+  course: Course;
+  /** Học phần tự chọn đã học rồi bỏ chọn: chỉ còn là lịch sử. */
+  dropped?: boolean;
+  onClose: () => void;
+}) {
   const { data } = useAppState();
   const record = recordOf(data, course.id);
   const attempts = record.attempts ?? [];
@@ -385,7 +410,7 @@ export function RetakeHistory({ course, onClose }: { course: Course; onClose: ()
 
   return (
     <Modal
-      title="Lịch sử học lại"
+      title={(record.attempts?.length ?? 0) > 0 ? "Lịch sử học lại" : "Lịch sử học"}
       onClose={onClose}
       footer={
         <button className="btn btn-primary" onClick={onClose}>
@@ -427,11 +452,18 @@ export function RetakeHistory({ course, onClose }: { course: Course; onClose: ()
           <span className="badge">Hiện tại</span>
         </li>
       </ol>
-      <p className="field-hint">
-        Lần hiện tại (lần gần nhất) được tính vào TC tích lũy và GPA tổng; các lần trước được giữ để
-        xem lại và tính GPA của học kỳ đã học. Muốn học thêm lần nữa: khi lần hiện tại đã có điểm,
-        chọn lại trạng thái “Học lại”.
-      </p>
+      {dropped ? (
+        <p className="field-hint">
+          Học phần này không còn được chọn: kết quả chỉ lưu làm lịch sử, không tính vào TC tích lũy
+          và GPA tích lũy, vẫn tính vào GPA của học kỳ đã học.
+        </p>
+      ) : (
+        <p className="field-hint">
+          Lần hiện tại (lần gần nhất) được tính vào TC tích lũy và GPA tích lũy; các lần trước được
+          giữ để xem lại và tính GPA của học kỳ đã học. Khi cần học lại, chọn lại trạng thái “Học
+          lại”.
+        </p>
+      )}
     </Modal>
   );
 }

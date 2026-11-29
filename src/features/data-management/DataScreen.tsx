@@ -36,12 +36,12 @@ const FORMATS: { id: ExportFormat; label: string; note: string }[] = [
   {
     id: "csv",
     label: "CSV",
-    note: "Bảng kết quả học tập (mỗi học phần một dòng), mở được bằng Excel hoặc Google Trang tính. Dùng để xem, in, nộp; không khôi phục lại được.",
+    note: "Bảng kết quả học tập (mỗi học phần một dòng), mở được bằng Excel hoặc Google Trang tính. Dùng để xem và in.",
   },
   {
     id: "xlsx",
     label: "Excel",
-    note: "File Excel .xlsx gồm 4 trang: Tổng quan, Học phần, Lịch học, Lịch thi. Dùng để xem, in, nộp; không khôi phục lại được.",
+    note: "File Excel .xlsx gồm 4 trang: Tổng quan, Học phần, Lịch học, Lịch thi. Dùng để xem và in.",
   },
 ];
 
@@ -215,7 +215,7 @@ function SemesterCount() {
         )}
       </div>
       <span className="field-hint">
-        CTĐT xếp {STANDARD_SEMESTERS} học kỳ; học chậm thì thêm học kỳ.
+        CTĐT chuẩn xếp {STANDARD_SEMESTERS} học kỳ, tương đương 4 năm học; thêm học kỳ (nếu có).
       </span>
     </div>
   );
@@ -592,8 +592,8 @@ export function DataScreen() {
         <div className="row">
           <p style={{ flex: 1, minWidth: 220 }}>
             Nạp bộ dữ liệu minh họa do nhóm tự đặt để thử các chức năng: sinh viên đang học HK2,
-            hoặc sinh viên đã hoàn thành chương trình (K25 học chậm, thêm HK9, đủ điều kiện tốt
-            nghiệp). Thao tác này ghi đè dữ liệu hiện tại (có 10 giây để hoàn tác).
+            hoặc sinh viên đã hoàn thành chương trình (HK8, đủ điều kiện tốt nghiệp). Thao tác này
+            ghi đè dữ liệu hiện tại (có 10 giây để hoàn tác).
           </p>
           {SAMPLES.map((sample) => (
             <button

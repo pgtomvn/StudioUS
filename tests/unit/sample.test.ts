@@ -57,7 +57,15 @@ describe("bộ dữ liệu mẫu đủ để thử các chức năng", () => {
 
   it("có học phần cần học lại và học phần chọn học kỳ vượt quá học kỳ hiện tại", () => {
     const stats = computeStats(data);
-    expect(stats.warnings.filter((warning) => warning.tone === "failed")).toHaveLength(3);
+    // BAA00102, MTH00045 (bắt buộc), BAA00006 (tự chọn), chứng chỉ TOEIC chưa đạt
+    const failed = stats.warnings.filter((warning) => warning.tone === "failed");
+    expect(failed).toHaveLength(4);
+    expect(failed.find((warning) => warning.key === "BAA00006")?.message).toBe(
+      "Chưa đạt – Học lại/Chọn HP khác.",
+    );
+    expect(failed.find((warning) => warning.key === "MTH00045")?.message).toBe(
+      "Chưa đạt – cần học lại.",
+    );
     expect(stats.aheadOfSemester.map((course) => course.id)).toEqual(["BIO00081"]);
     expect(stats.gpa).not.toBeNull();
   });
@@ -178,12 +186,27 @@ describe("bộ mẫu có các trường hợp của góp ý 28/11", () => {
     expect(hk1.gpa).toBeLessThan(computeStats(data).gpa!);
   });
 
-  it("hoàn thành: K25, 9 học kỳ, hai môn học lại đạt ở HK9", () => {
+  it("hoàn thành: K26, HK8, hai môn có lịch sử học lại và đã đạt", () => {
     const done = createCompletedSampleData(NOW);
-    expect(done.profile).toMatchObject({ cohort: "K25", currentSemester: 9, semesterCount: 9 });
+    expect(done.profile).toMatchObject({ cohort: "K26", currentSemester: 8, semesterCount: 8 });
     const retaken = Object.values(done.records).filter((record) => record.attempts?.length);
     expect(retaken).toHaveLength(2);
-    expect(retaken.every((record) => record.semester === 9 && isPass(record.score))).toBe(true);
-    expect(semesterGpa(done, 9).gpa).toBeCloseTo((2 * 7.0 + 4 * 6.8) / 6, 10);
+    expect(retaken.every((record) => isPass(record.score))).toBe(true);
+    // GPA HK8 có môn học lại BAA00003 (7.0) và lần rớt không tính vì ở HK1, HK3
+    expect(semesterGpa(done, 8).gpa).not.toBeNull();
+    expect(semesterGpa(done, 2).credits).toBeGreaterThan(
+      semesterGpa(
+        {
+          ...done,
+          records: { ...done.records, CSC10004: { ...done.records.CSC10004, attempts: [] } },
+        },
+        2,
+      ).credits,
+    );
+  });
+
+  it("môn chưa có bản ghi hiện sẵn học kỳ đề cử của CTĐT, đổi được", () => {
+    expect(recordOf(data, "BAA00103")).toEqual({ semester: 6, status: "todo", score: null });
+    expect(computeStats(data).aheadOfSemester.map((course) => course.id)).toEqual(["BIO00081"]);
   });
 });

@@ -129,7 +129,7 @@ describe("Tính thử điểm học phần", () => {
     bonus: "",
   });
 
-  it("LT 70% (40% GK + 60% CK) + TH 30%, làm tròn 1 chữ số", () => {
+  it("LT 70% (40% GK + 60% CK) + TH 30%, làm tròn đến hàng phần mười", () => {
     // LT = 0.4×6 + 0.6×8 = 7.2; tổng = 0.7×7.2 + 0.3×9 = 7.74 → 7.7
     const result = computeCourseScore(base());
     expect(result.errors).toEqual([]);
@@ -151,7 +151,25 @@ describe("Tính thử điểm học phần", () => {
   it("điểm thành phần ngoài 0–10 (VD -5) là lỗi", () => {
     const state = base();
     state.lab.parts[0].score = "-5";
-    expect(computeCourseScore(state).errors).toEqual(["Thực hành: điểm là số từ 0 đến 10."]);
+    expect(computeCourseScore(state).errors).toEqual([
+      "Thực hành: điểm là số từ 0 đến 10, tối đa 1 chữ số thập phân.",
+    ]);
+  });
+
+  it("điểm thành phần tối đa 1 chữ số thập phân (7.5 được, 7.55 / 7.5599 là lỗi); trọng số không giới hạn", () => {
+    const ok = base();
+    ok.theory.parts[0].score = "7,5";
+    ok.theory.parts[1].weight = "40.25";
+    ok.theory.parts[1].score = "8";
+    ok.theory.parts[0].weight = "59.75";
+    expect(computeCourseScore(ok).errors).toEqual([]);
+    for (const text of ["7.55", "7.5599", "7."]) {
+      const state = base();
+      state.theory.parts[0].score = text;
+      expect(computeCourseScore(state).errors, text).toEqual([
+        "Lý thuyết: điểm là số từ 0 đến 10, tối đa 1 chữ số thập phân.",
+      ]);
+    }
   });
 
   it("Thực hành 0% thì bỏ qua phần Thực hành", () => {
@@ -264,5 +282,24 @@ describe("Khóa, số học kỳ và xuất file", () => {
       "AA",
       "AB",
     ]);
+  });
+});
+
+describe("Học kỳ đề cử của CTĐT đặt sẵn", () => {
+  beforeEach(() => actions.replaceData(createDefaultData()));
+
+  it("chọn trạng thái cho môn chưa có bản ghi thì giữ học kỳ đề cử; bỏ chọn học kỳ thì giữ trống", () => {
+    actions.setRecord("CSC10004", { status: "doing" }); // CTĐT: HK2
+    expect(getState().data.records.CSC10004).toEqual({ semester: 2, status: "doing", score: null });
+    actions.setRecord("CSC10004", { semester: null });
+    expect(getState().data.records.CSC10004).toEqual({
+      semester: null,
+      status: "todo",
+      score: null,
+    });
+  });
+
+  it("môn “Chưa học” ở học kỳ đề cử sau học kỳ hiện tại không bị cảnh báo vượt học kỳ", () => {
+    expect(computeStats(createDefaultData()).aheadOfSemester).toEqual([]);
   });
 });

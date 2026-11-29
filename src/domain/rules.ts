@@ -75,34 +75,125 @@ export function rankOf(gpa10: number | null): string {
 export interface LanguageCert {
   id: string;
   name: string;
+  /** Mức tối thiểu để đạt chuẩn (Bảng 5). */
   min: number;
+  /** Thang điểm nhập được: từ `floor` đến `max`, bước `step` (1 = số nguyên). */
+  floor: number;
   max: number;
+  step: number;
   label: string;
   /** Điểm thứ hai (TOEIC Nói – Viết). */
   min2?: number;
+  floor2?: number;
   max2?: number;
+  step2?: number;
   label2?: string;
   display: string;
+  /** Quy ước nhập, hiện dưới ô và trong câu báo lỗi. */
+  rule: string;
+  rule2?: string;
 }
 
+/*
+ * Thang điểm nhập theo quy ước người dùng gửi ngày 29/11/2026: VSTEP 0–6 số nguyên (theo báo cáo);
+ * IELTS 0–9 bội số của 0.5; TOEIC Nghe–Đọc 10–990 (mỗi kỹ năng 5–495) số nguyên; TOEIC Nói–Viết
+ * 0–200 mỗi kỹ năng – ứng dụng nhập tổng hai kỹ năng 0–400, số nguyên; TOEFL iBT 0–120, TOEFL ITP
+ * 310–677, TOEFL CBT 0–300, số nguyên.
+ */
 export const LANGUAGE_CERTS: LanguageCert[] = [
-  { id: "VSTEP", name: "VSTEP", min: 3, max: 6, label: "Bậc", display: "B1 (bậc 3/6)" },
-  { id: "IELTS", name: "IELTS", min: 4.5, max: 9, label: "Điểm", display: "4.5" },
+  {
+    id: "VSTEP",
+    name: "VSTEP",
+    min: 3,
+    floor: 0,
+    max: 6,
+    step: 1,
+    label: "Bậc",
+    display: "B1 (bậc 3/6)",
+    rule: "Bậc 0–6, số nguyên",
+  },
+  {
+    id: "IELTS",
+    name: "IELTS",
+    min: 4.5,
+    floor: 0,
+    max: 9,
+    step: 0.5,
+    label: "Điểm",
+    display: "4.5",
+    rule: "0–9, bội số của 0.5",
+  },
   {
     id: "TOEIC",
     name: "TOEIC 4 kỹ năng",
     min: 450,
+    floor: 10,
     max: 990,
+    step: 1,
     label: "Nghe–Đọc",
     min2: 181,
+    floor2: 0,
     max2: 400,
+    step2: 1,
     label2: "Nói–Viết",
     display: "450 Nghe–Đọc, 181 Nói–Viết",
+    rule: "Nghe–Đọc 10–990, số nguyên",
+    rule2: "Nói–Viết 0–400 (mỗi kỹ năng 0–200), số nguyên",
   },
-  { id: "TOEFL_IBT", name: "TOEFL iBT", min: 45, max: 120, label: "Điểm", display: "45" },
-  { id: "TOEFL_ITP", name: "TOEFL ITP", min: 450, max: 677, label: "Điểm", display: "450" },
-  { id: "TOEFL_CBT", name: "TOEFL CBT", min: 133, max: 300, label: "Điểm", display: "133" },
+  {
+    id: "TOEFL_IBT",
+    name: "TOEFL iBT",
+    min: 45,
+    floor: 0,
+    max: 120,
+    step: 1,
+    label: "Điểm",
+    display: "45",
+    rule: "0–120, số nguyên",
+  },
+  {
+    id: "TOEFL_ITP",
+    name: "TOEFL ITP",
+    min: 450,
+    floor: 310,
+    max: 677,
+    step: 1,
+    label: "Điểm",
+    display: "450",
+    rule: "310–677, số nguyên",
+  },
+  {
+    id: "TOEFL_CBT",
+    name: "TOEFL CBT",
+    min: 133,
+    floor: 0,
+    max: 300,
+    step: 1,
+    label: "Điểm",
+    display: "133",
+    rule: "0–300, số nguyên",
+  },
 ];
+
+/**
+ * Đọc điểm chứng chỉ theo thang của từng loại (`second` = điểm Nói–Viết của TOEIC): trong khoảng
+ * `floor`–`max` và là bội số của `step` (số nguyên hoặc .0/.5 với IELTS). Sai trả null.
+ */
+export function parseLanguageScore(
+  text: string,
+  cert: LanguageCert,
+  second = false,
+): number | null {
+  const cleaned = text.trim().replace(",", ".");
+  if (!/^[0-9]+([.][0-9]+)?$/.test(cleaned)) return null;
+  const value = Number(cleaned);
+  const floor = second ? (cert.floor2 ?? 0) : cert.floor;
+  const max = second ? (cert.max2 ?? 0) : cert.max;
+  const step = second ? (cert.step2 ?? 1) : cert.step;
+  if (value < floor || value > max) return null;
+  const steps = value / step;
+  return Math.abs(steps - Math.round(steps)) < 1e-9 ? value : null;
+}
 
 export type LanguageResult = "empty" | "pass" | "fail";
 

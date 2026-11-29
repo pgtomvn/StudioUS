@@ -1,7 +1,8 @@
-import { COURSE_BY_ID, MAJOR_NAME, blockLabel } from "../data/curriculum";
+import { COURSE_BY_ID, GROUPS, MAJOR_NAME, blockLabel } from "../data/curriculum";
 import {
   activeEntries,
   computeStats,
+  hasHistory,
   peCourses,
   peState,
   recordOf,
@@ -42,11 +43,25 @@ export function courseTable(data: AppData): Cell[][] {
       "Các lần học trước",
     ],
   ];
+  const active = activeEntries(data);
+  const activeIds = new Set(active.map(({ course }) => course.id));
+  // Học phần đã học rồi bỏ chọn: vẫn xuất để giữ lịch sử học (trạng thái “Đã bỏ chọn”).
+  const dropped = Object.keys(data.records)
+    .filter((id) => !activeIds.has(id) && hasHistory(data.records[id]))
+    .map((id) => ({ id, group: GROUPS.find((item) => item.courseIds.includes(id)) }))
+    .filter((item) => item.group);
   const entries = [
-    ...activeEntries(data).map(({ course, group }) => ({
+    ...active.map(({ course, group }) => ({
       course,
       block: blockLabel(group.block),
       group: group.title,
+      dropped: false,
+    })),
+    ...dropped.map(({ id, group }) => ({
+      course: COURSE_BY_ID.get(id)!,
+      block: blockLabel(group!.block),
+      group: `${group!.title} (đã bỏ chọn)`,
+      dropped: true,
     })),
     ...(data.conditions.pe === "exempt"
       ? []
@@ -54,9 +69,10 @@ export function courseTable(data: AppData): Cell[][] {
           course,
           block: "Giáo dục thể chất",
           group: "Không tính vào 138 TC và GPA",
+          dropped: false,
         }))),
   ];
-  for (const { course, block, group } of entries) {
+  for (const { course, block, group, dropped: isDropped } of entries) {
     const record = recordOf(data, course.id);
     const scored = record.status === "done" && record.score !== null;
     const attempts = record.attempts ?? [];
@@ -68,7 +84,7 @@ export function courseTable(data: AppData): Cell[][] {
       course.credits,
       course.kind,
       record.semester === null ? "" : `HK${record.semester}`,
-      STATUS[record.status],
+      isDropped ? `Đã bỏ chọn (${STATUS[record.status]})` : STATUS[record.status],
       scored ? record.score : "",
       scored ? convertScore(record.score!).point4 : "",
       scored ? (isPass(record.score) ? "Đạt" : "Chưa đạt") : "",
@@ -118,9 +134,9 @@ export function workbookSheets(data: AppData, now = new Date()): Sheet[] {
     ["TC tích lũy", stats.earned],
     ["TC tính vào yêu cầu 138 TC", stats.counted],
     ["TC còn thiếu", stats.missing],
-    ["GPA tổng (thang 10)", gpaCell(stats.gpa)],
+    ["GPA tích lũy (hệ 10)", gpaCell(stats.gpa)],
     [
-      `GPA HK${profile.currentSemester} (thang 10)`,
+      `GPA HK${profile.currentSemester} (hệ 10)`,
       gpaCell(semesterGpa(data, profile.currentSemester).gpa),
     ],
     ["Xếp loại", rankOf(stats.gpa)],

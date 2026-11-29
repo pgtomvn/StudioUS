@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { computeStats, formatGpa } from "../domain/progress";
 import { TOTAL_CREDITS_REQUIRED } from "../domain/rules";
 import { FACE_INDEX, useAsleep, useReaction, type Face, type Motion } from "../lib/mascot";
@@ -190,7 +191,9 @@ export function Modal(props: {
       document.body.style.overflow = previous;
     };
   }, []);
-  return (
+  // Vẽ thẳng vào <body>: không bị ảnh hưởng bởi phần tử chứa nó (VD dòng học phần đã bỏ chọn bị
+  // làm mờ, có lớp xếp chồng riêng) nên luôn hiện đủ, rõ, nằm trên cùng.
+  return createPortal(
     <div
       className="modal-back"
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
@@ -215,7 +218,8 @@ export function Modal(props: {
         <div className="modal-body">{props.children}</div>
         {props.footer && <footer className="modal-foot">{props.footer}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -385,7 +389,7 @@ export function Hud() {
       </span>
       <span className="hud-stat">
         <Icon name="heart" size={1} />
-        GPA tổng: <b>{formatGpa(stats.gpa)}</b>
+        GPA tích lũy: <b>{formatGpa(stats.gpa)}</b>
         {stats.gpa !== null && " / 10"}
       </span>
     </div>

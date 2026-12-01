@@ -109,6 +109,8 @@ export interface ExamEntry {
   courseId: string;
   semester: number;
   kind: ExamKind;
+  /** Thi phần Lý thuyết hay Thực hành – chỉ có khi CTĐT chia cả hai loại tiết cho học phần. */
+  part?: ClassKind;
   /** yyyy-mm-dd */
   date: string;
   time: string;

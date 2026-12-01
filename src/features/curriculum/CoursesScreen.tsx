@@ -20,7 +20,7 @@ import {
   peCourses,
   peState,
   recordOf,
-  semesterCount,
+  allSemesters,
   type GroupProgress,
 } from "../../domain/progress";
 import {
@@ -35,6 +35,7 @@ import {
 } from "../../domain/rules";
 import { actions, getState, useAppState } from "../../lib/store";
 import { keepWords } from "../../lib/text";
+import { semesterName } from "../../lib/time";
 import { RetakeHistory, ScoreCalculator } from "./ScoreTools";
 import type {
   AppData,
@@ -61,8 +62,8 @@ const STATUS_FILTERS: { value: string; label: string }[] = [
   { value: "pass", label: "Đạt" },
   { value: "fail", label: "Chưa đạt" },
 ];
-const semesterList = (data: AppData) =>
-  Array.from({ length: semesterCount(data.profile) }, (_, index) => index + 1);
+/** HK1 … HKn (kể cả học kỳ thêm cho người học chậm). */
+const semesterList = (data: AppData) => allSemesters(data.profile);
 
 interface Filters {
   query: string;
@@ -170,7 +171,7 @@ function CourseRow(props: { course: Course; group: CourseGroup; data: AppData; f
     if (status === "retake" && hasScore) {
       // Lưu lần học vừa rồi vào lịch sử, mở lần học mới (hoàn tác được trong 10 giây).
       const notify = undoRecord(
-        `Đã lưu lần ${attempts + 1} (HK${record.semester} · ${record.score}) vào lịch sử học lại của ${course.name}.`,
+        `Đã lưu lần ${attempts + 1} (${semesterName(record.semester)} · ${record.score}) vào lịch sử học lại của ${course.name}.`,
       );
       actions.startRetake(course.id);
       return notify();
@@ -227,7 +228,7 @@ function CourseRow(props: { course: Course; group: CourseGroup; data: AppData; f
             {[
               // học kỳ đề cử của CTĐT (mục 8); ô Học kỳ đặt sẵn theo học kỳ đầu tiên
               course.plan.length > 0 &&
-                `CTĐT: ${course.plan.map((semester) => `HK${semester}`).join(", ")}`,
+                `CTĐT: ${course.plan.map((semester) => `${semesterName(semester)}`).join(", ")}`,
               course.note,
               course.origin,
               other && `đã chọn ở “${other.title}”`,
@@ -244,7 +245,7 @@ function CourseRow(props: { course: Course; group: CourseGroup; data: AppData; f
           >
             ↻ Đã học, không còn chọn
             {hasScore
-              ? ` · HK${record.semester} · ${record.score} ${passed ? "Đạt" : "Chưa đạt"}`
+              ? ` · ${semesterName(record.semester)} · ${record.score} ${passed ? "Đạt" : "Chưa đạt"}`
               : ""}{" "}
             · Lịch sử học
           </button>
@@ -282,7 +283,7 @@ function CourseRow(props: { course: Course; group: CourseGroup; data: AppData; f
             <option value="">Chọn HK</option>
             {semesterList(data).map((semester) => (
               <option key={semester} value={semester}>
-                HK{semester}
+                {semesterName(semester)}
               </option>
             ))}
           </select>
@@ -336,7 +337,8 @@ function CourseRow(props: { course: Course; group: CourseGroup; data: AppData; f
         <div className="c-warn" role="alert">
           <Icon name="warning" size={1} />
           <span>
-            Học kỳ bạn chọn (HK{record.semester}) đang vượt quá học kỳ hiện tại của bạn (HK{current}
+            Học kỳ bạn chọn ({semesterName(record.semester)}) đang vượt quá học kỳ hiện tại của bạn
+            ({semesterName(current)}
             ). Vui lòng cập nhật học kỳ hiện tại.
           </span>
           <button className="btn btn-sm" onClick={() => navigate("data", "semester")}>
@@ -984,7 +986,7 @@ function FilterSelects({
         <option value="">Học kỳ: Tất cả</option>
         {semesterList(data).map((semester) => (
           <option key={semester} value={semester}>
-            HK{semester}
+            {semesterName(semester)}
           </option>
         ))}
       </select>
@@ -1143,8 +1145,8 @@ export function CoursesScreen() {
           <Icon name="warning" />
           <p>
             Có {stats.aheadOfSemester.length} học phần chọn học kỳ vượt quá học kỳ hiện tại của bạn
-            (HK{current}): {stats.aheadOfSemester.map((course) => course.id).join(", ")}. Vui lòng
-            cập nhật học kỳ hiện tại hoặc sửa học kỳ của học phần.
+            ({semesterName(current)}): {stats.aheadOfSemester.map((course) => course.id).join(", ")}
+            . Vui lòng cập nhật học kỳ hiện tại hoặc sửa học kỳ của học phần.
           </p>
           <button className="btn" onClick={() => jumpTo(stats.aheadOfSemester[0].id)}>
             Sửa học kỳ học phần

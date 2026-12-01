@@ -831,3 +831,40 @@ Trước khi nộp: bổ sung prompt tiêu biểu cho phân tích, thiết kế 
 - Prompt: “Commit lên Github và gửi lại bộ đóng gói zip mới”.
 - Phát hiện mã đã đổi sau PKG-04 (UIBUILD-29: bộ đếm theo Khối kiến thức, TOEIC bội số của 5) nên gói PKG-04 đã cũ; commit cả UIBUILD-29 rồi build và đóng gói lại `deliverables/source-report/StudioUS-final.zip` từ commit mới (`HUONG-DAN.txt` giữ như PKG-04).
 - Kiểm tra: `npm run check` 113/113, `npm run build` đạt; giải nén, so hash với `dist/index.html`, mở qua `file://` bằng Edge headless.
+
+## TESTREPORT-01 — Báo cáo kiểm thử LaTeX (29/11/2026, root)
+
+- Người dùng yêu cầu chuyển `BaoCaoKiemThu_StudioUS_sauSua.docx` sang LaTeX theo mẫu `Muc_33_34_06.pdf`, bỏ chú thích tiếng Anh trong ngoặc và dùng trang dọc.
+- AI dùng mẫu bìa, logo, khung tóm tắt và cách đánh số Hạng mục 5 cho bản mới tại `deliverables/testing-report/`. Bảng ca kiểm thử xếp nhãn và nội dung thành hai cột. Ca RB-10 có phần tiếp theo cùng mã để giữ trọn dữ liệu và kết quả.
+- Đã kiểm 49 trang A4 dọc, đối chiếu 1.306 đoạn, 21 bộ dữ liệu và 74 ca thuộc 7 nhóm. Đã kiểm ảnh trang, đưa hai tiêu đề nhóm lên cùng trang với bảng và xác nhận XeLaTeX biên dịch sạch. Kết quả hai lần kiểm thử 72/74 và 74/74 được chuyển từ bản Word.
+- Gói mã nguồn chứa 16 tệp, gồm `main.tex`, nội dung từng mục, các bảng, logo, hướng dẫn và script biên dịch. Đã đối chiếu từng tệp và biên dịch từ gói giải nén. Nội dung trang của PDF tạo lại khớp bản bàn giao.
+- Kiểm tra kho mã bằng `npm run check` đạt 113/113 kiểm thử đơn vị ở lượt chạy lại sau lỗi tệp SSR tạm. Kết quả này độc lập với 74 ca trong bản Word.
+- Sau phản hồi của người dùng, AI chuyển Bảng 3–9 về sáu cột trên A4 ngang và lặp tiêu đề cột khi sang trang. Đã đối chiếu đủ 1.306 đoạn trên PDF 42 trang. Trang 6–39 chứa bảy bảng ca kiểm thử, với ca RB-10 tiếp sang trang sau. Đã rà ảnh và biên dịch gói ZIP mới. Nội dung từng trang khớp bản bàn giao.
+- Lượt kiểm tra này gặp lỗi tệp SSR tạm trong sandbox. `npm run check` chạy ngoài sandbox đạt 113/113 kiểm thử đơn vị.
+
+## UIBUILD-30 — Ngày dd/mm/yyyy, học kỳ hè, Lý thuyết/Thực hành theo CTĐT (01/12/2026, root)
+
+- Yêu cầu người dùng: đổi định dạng ngày mm/dd/yyyy thành dd/mm/yyyy; giới hạn năm theo năm học (tùy khóa), VD năm học 2026–2027 chỉ chọn năm 2026 hoặc 2027; thêm học kỳ hè tự chọn (VD học kỳ hè năm 1), tự nghiên cứu logic và tìm trên mạng; ở TKB, chỉ môn nào CTĐT chia tiết lý thuyết và thực hành mới cho chọn Lý thuyết/Thực hành.
+- Tra cứu: thông báo ĐKHP học kỳ 3 năm học 2024–2025 và 2025–2026 của Phòng Đào tạo (hcmus.edu.vn, fit.hcmus.edu.vn): học kỳ hè là “học kỳ 3” của năm học, học từ giữa tháng 7, sinh viên tự đăng ký (gồm cải thiện điểm), tối đa 12 tín chỉ.
+- Đọc ảnh trang CTĐT (mục 7 trang 9–14, Phụ lục 1 trang 1–5) lấy cột Số tiết: 19 môn chỉ lý thuyết, 5 môn chỉ thực hành, 3 học phần chỉ có giờ đề tài; còn lại có cả hai.
+- Quyết định của agent: ô ngày tự làm (`src/components/DateField.tsx`) vì ô ngày của trình duyệt hiện theo ngôn ngữ máy; học kỳ hè lưu bằng số 2N + 0.5 (Hè năm N nằm giữa HK2N và HK2N+1), bật theo từng năm ở trang Dữ liệu; học kỳ hiện tại vẫn là học kỳ thường; học kỳ hè không bắt buộc nhập ngày nếu nằm sau học kỳ hiện tại; mẫu hoàn thành đổi sang ngày theo năm học K26 (2026–2030).
+- File: `src/components/DateField.tsx` (mới), `src/lib/time.ts`, `src/domain/progress.ts`, `src/data/curriculum.ts`, `src/lib/storage/storage.ts`, `src/lib/store.ts`, `src/lib/files.ts`, `src/lib/export.ts`, `src/types/index.ts`, bốn màn hình, `src/styles/app.css`, `src/data/sample.demo.ts`, `tests/unit/{feedback-01-12,feedback-28-11}.test.ts`, kế hoạch kiểm thử. Sửa thêm lỗi phát hiện khi viết kiểm thử: khôi phục file không kiểm học kỳ của học phần.
+- Kiểm tra: `npm run check` 123/123, `npm run build` đạt; thử trên bản build ở 1440 và 375 px.
+
+## UIBUILD-31 — Biểu tượng lịch, HK Hè 1–4, lịch thi chia Lý thuyết/Thực hành (01/12/2026, root)
+
+- Yêu cầu người dùng (kèm ảnh ô ngày có biểu tượng lịch trong ô): để nút lịch như vậy ở mọi trang, biểu tượng giống bản cũ; lịch thi của môn có Lý thuyết và Thực hành cũng chia như lịch học; phần chọn học kỳ hè thẩm mỹ hơn, đặt tên “HK Hè (1-4)”; lỗi tự chọn học kỳ hè năm 1.
+- Kiểm lại lỗi tự chọn: dữ liệu trống không tự bật; nguyên nhân là hai bộ mẫu bật sẵn. Bỏ học kỳ hè khỏi mẫu đang học, giữ ở mẫu hoàn thành.
+- File: `src/components/DateField.tsx` (biểu tượng lịch trong ô; theo yêu cầu thêm “Tự tạo ảnh icon lịch luôn” nên vẽ icon pixel `datePick` nét tối một màu trong `scripts/generate-pixel-assets.mjs`, không viền ngoài), `src/lib/time.ts` (“HK Hè N”), `src/features/data-management/DataScreen.tsx` (nút HK Hè), `src/types/index.ts` (`ExamEntry.part`), `src/data/curriculum.ts` (`hasBothKinds`, `examPartLabel`), `src/features/schedule/ScheduleScreen.tsx`, `src/features/dashboard/DashboardScreen.tsx`, `src/lib/{files,export}.ts`, `src/lib/storage/storage.ts`, `src/data/sample.demo.ts`, `src/styles/app.css`, kiểm thử.
+- Bổ sung: “Tạo icon lịch pixel màu đầy đủ như những icon bạn đã tạo” → vẽ lại `datePick` nhiều màu, có viền tối như các icon khác. “Giả sử người học đang ở học kỳ hè thì đâu có trong học kỳ hiện tại để chọn” → ô HK hiện tại có các HK Hè đã bật; `semesterCount` làm tròn xuống học kỳ hiện tại; HK Hè đang là học kỳ hiện tại thì không tắt được; đọc dữ liệu: học kỳ hiện tại lạ về HK1.
+- Bổ sung: “không nhập dữ liệu gì cho HK hè 1 thì khi ấn bỏ chọn vẫn không bỏ được” → dữ liệu trống tắt được; nút bị khóa do môn chỉ dự định học hè (từ bộ mẫu bản trước) mà không báo lý do. Thêm `semesterUsage` (lý do chặn và môn dự định) và `actions.disableSummer` (môn dự định về học kỳ đề cử, có Hoàn tác); thông báo nêu rõ lý do khi chưa tắt được.
+- Bổ sung (ảnh thông báo “Chưa tắt được HK Hè 1…”): thông báo lỗi trước giữ đến khi đóng; nay tự ẩn sau 8 giây với thanh đếm ngược như thông báo Hoàn tác (`toast` trong `src/components/ui.tsx`).
+- Kiểm tra: `npm run check` 128/128, `npm run build` đạt; thử trên bản build 1440 và 375 px.
+
+## UIBUILD-32 — Gỡ học kỳ hè (01/12/2026, root)
+
+- Yêu cầu người dùng: “Bỏ tất cả các phần liên quan về Học kì hè đi”.
+- Gỡ: `Profile.summers`, các hàm học kỳ hè trong `src/lib/time.ts` và `src/domain/progress.ts` (`summerOverloads`, `semesterUsage`), `actions.disableSummer`, mục HK Hè ở trang Dữ liệu, cảnh báo 12 TC ở trang Học phần, CSS, học kỳ hè trong bộ mẫu (mẫu hoàn thành học lại CTDL ở HK4), kiểm thử học kỳ hè. Giữ ô ngày, Lý thuyết/Thực hành, thông báo lỗi tự ẩn.
+- Dữ liệu thử còn học kỳ dạng x.5 trong trình duyệt được chuyển sang học kỳ kế tiếp khi đọc (`wholeSemester` trong `src/lib/storage/storage.ts`); file khôi phục có x.5 bị từ chối.
+- Sự cố trong lúc gỡ: đoạn xóa CSS bắt nhầm dòng `.summer-terms` trong khối điện thoại nên xóa mất khoảng 480 dòng CSS. Đã dựng lại `src/styles/app.css` từ HEAD bdc9516 (app.css giống 7187188) cộng hai thay đổi sau đó (thanh đếm ngược thông báo lỗi, ô ngày), so `git diff` chỉ còn 56 dòng thêm.
+- Kiểm tra: `npm run check` 119/119, `npm run build` đạt; xem trên bản build.

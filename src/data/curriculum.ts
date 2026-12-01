@@ -1,4 +1,4 @@
-import type { BlockId, Course, CourseGroup, GradOptionId } from "../types";
+import type { BlockId, ClassKind, Course, CourseGroup, GradOptionId } from "../types";
 
 /**
  * CHƯƠNG TRÌNH ĐÀO TẠO NGÀNH KỸ THUẬT PHẦN MỀM – KHÓA TUYỂN 2025
@@ -493,3 +493,55 @@ export const COURSES: readonly Course[] = courses;
 export const COURSE_BY_ID = new Map(courses.map((course) => [course.id, course]));
 export const GROUP_BY_ID = new Map(GROUPS.map((group) => [group.id, group]));
 export const TOTAL_PROGRAM_CREDITS = BLOCKS.reduce((sum, block) => sum + block.required, 0);
+
+/*
+ * Loại tiết theo cột “Số tiết” (Lý thuyết – Thực hành – Bài tập – Đề tài) của CTĐT: mục 7 (trang 9–14)
+ * và Phụ lục 1 (trang 1–5), đọc từ ảnh trang ngày 01/12/2026. Học phần không có trong ba danh sách
+ * dưới đây đều có cả tiết Lý thuyết và Thực hành (VD 45 LT + 30 TH).
+ */
+/** Chỉ có tiết lý thuyết (TH = 0; Hóa đại cương 1, 2 có thêm 30 tiết bài tập). */
+const THEORY_ONLY = new Set([
+  "BAA00101",
+  "BAA00102",
+  "BAA00103",
+  "BAA00104",
+  "BAA00003",
+  "BAA00004",
+  "BAA00005",
+  "BAA00006",
+  "BAA00007",
+  "CHE00001",
+  "CHE00002",
+  "BIO00001",
+  "BIO00002",
+  "PHY00001",
+  "PHY00002",
+  "GEO00002",
+  "ENV00001",
+  "ENV00003",
+  "CSC10009",
+]);
+/** Chỉ có tiết thực hành (LT = 0). */
+const LAB_ONLY = new Set(["CHE00081", "CHE00082", "BIO00081", "BIO00082", "PHY00081"]);
+/** Chỉ có giờ thực hiện đề tài (LT = TH = 0): khóa luận, thực tập tốt nghiệp, thực tập dự án. */
+const PROJECT_ONLY = new Set(["CSC10251", "CSC10252", "CSC10204"]);
+
+/**
+ * Loại buổi học chọn được khi thêm lịch học: cả hai nếu CTĐT chia tiết Lý thuyết và Thực hành, một
+ * loại nếu chỉ có một loại tiết, rỗng nếu học phần chỉ có giờ đề tài (không ghi Lý thuyết/Thực hành).
+ */
+/** Học phần có cả tiết Lý thuyết và Thực hành (lịch học, lịch thi chọn được phần nào). */
+export const hasBothKinds = (courseId: string) => classKindsOf(courseId).length === 2;
+
+/** “Lý thuyết” / “Thực hành” của một lịch thi; null nếu học phần không chia hoặc chưa chọn phần. */
+export function examPartLabel(exam: { courseId: string; part?: ClassKind }): string | null {
+  if (!exam.part || !hasBothKinds(exam.courseId)) return null;
+  return exam.part === "lab" ? "Thực hành" : "Lý thuyết";
+}
+
+export function classKindsOf(courseId: string): ClassKind[] {
+  if (THEORY_ONLY.has(courseId)) return ["theory"];
+  if (LAB_ONLY.has(courseId)) return ["lab"];
+  if (PROJECT_ONLY.has(courseId)) return [];
+  return ["theory", "lab"];
+}

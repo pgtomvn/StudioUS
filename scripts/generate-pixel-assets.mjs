@@ -935,6 +935,28 @@ const icons = {
       c.rect(x, y, 2, 1, P.S);
     c.rect(10, 11, 2, 1, P.r);
   },
+  // Biểu tượng lịch trong ô ngày: đầu đỏ có khoen gáy, thân kem, lưới ngày xám, một ngày tô xanh
+  datePick(c) {
+    c.ascii(
+      [
+        "....S......S....",
+        "..rrSrrrrrrSrr..",
+        "..rrrrrrrrrrrr..",
+        "..RRRRRRRRRRRR..",
+        "..wwwwwwwwwwww..",
+        "..wwsswsswbbww..",
+        "..wwsswsswbbww..",
+        "..wwwwwwwwwwww..",
+        "..wwsswsswssww..",
+        "..wwsswsswssww..",
+        "..wwwwwwwwwwww..",
+        "..qqqqqqqqqqqq..",
+      ],
+      P,
+      0,
+      1,
+    );
+  },
   chest(c) {
     c.rect(2, 5, 12, 9, P.n);
     c.rect(2, 4, 12, 1, P.n);

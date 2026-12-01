@@ -34,6 +34,7 @@ export type IconName =
   | "faction"
   | "calculator"
   | "heartTerm"
+  | "datePick"
   | "student"
   | "note"
   | "speaker"
@@ -274,14 +275,17 @@ function setToasts(next: ToastItem[]) {
 function dismissToast(id: number) {
   setToasts(toasts.filter((item) => item.id !== id));
 }
-/** Thành công tự tắt sau 3 giây; lỗi giữ đến khi người dùng đóng. */
+/** Thời gian hiện thông báo lỗi/cảnh báo (có thanh đếm ngược như thông báo Hoàn tác). */
+export const ERROR_TOAST_MS = 8_000;
+
+/** Thành công tự tắt sau 3 giây; lỗi tự tắt sau 8 giây (có thanh đếm ngược), đóng sớm bằng ✕. */
 export function toast(
   text: string,
   options: boolean | { error?: boolean; action?: ToastItem["action"]; ms?: number } = {},
 ) {
   const { error = false, action, ms } = typeof options === "boolean" ? { error: options } : options;
   const id = ++toastId;
-  const life = ms ?? (error ? 0 : 3000);
+  const life = ms ?? (error ? ERROR_TOAST_MS : 3000);
   setToasts([...toasts, { id, text, error, action, ms: life }]);
   sfx(error ? "error" : "pop", { soft: !error });
   if (life > 0) setTimeout(() => dismissToast(id), life);
@@ -339,7 +343,7 @@ export function ToastHost() {
           >
             ✕
           </button>
-          {item.action && item.ms > 0 && (
+          {(item.action || item.error) && item.ms > 0 && (
             <i
               className="toast-timer"
               style={{ animationDuration: `${item.ms}ms` }}

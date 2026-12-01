@@ -488,16 +488,27 @@ export function semesterInfoStatus(profile: Profile): {
   filled: number;
   missing: number[];
 } {
-  const missing: number[] = [];
-  for (let semester = 1; semester <= profile.currentSemester; semester++) {
+  const rows = semestersUpTo(profile, profile.currentSemester);
+  const missing = rows.filter((semester) => {
     const info = profile.semesters[String(semester)];
-    if (!info?.start || !info?.end || info.end <= info.start) missing.push(semester);
-  }
-  return {
-    total: profile.currentSemester,
-    filled: profile.currentSemester - missing.length,
-    missing,
-  };
+    return !info?.start || !info?.end || info.end <= info.start;
+  });
+  return { total: rows.length, filled: rows.length - missing.length, missing };
+}
+
+/** Mọi học kỳ của kế hoạch: HK1 … HK(semesterCount). */
+export function allSemesters(profile: Profile): number[] {
+  return Array.from({ length: semesterCount(profile) }, (_, index) => index + 1);
+}
+
+/** Các học kỳ từ HK1 tới `last`. */
+export function semestersUpTo(profile: Profile, last: number): number[] {
+  return allSemesters(profile).filter((semester) => semester <= last);
+}
+
+/** Học kỳ kế tiếp trong kế hoạch; không còn thì giữ nguyên. */
+export function nextSemester(profile: Profile, semester: number): number {
+  return allSemesters(profile).find((value) => value > semester) ?? semester;
 }
 
 /** Bỏ dấu và hạ chữ thường để tìm kiếm không phân biệt hoa thường/dấu. */

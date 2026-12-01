@@ -34,6 +34,21 @@ export function formatDate(text: string): string {
   return date ? `${shortDate(date)}/${date.getFullYear()}` : "";
 }
 
+/** Tên học kỳ: HK3… (null → “?”). */
+export function semesterName(semester: number | null | undefined): string {
+  if (semester === null || semester === undefined) return "?";
+  return `HK${semester}`;
+}
+
+/** Năm thứ mấy của học kỳ (HK1, HK2 → năm 1). */
+export const studyYear = (semester: number) => Math.floor((semester - 1) / 2) + 1;
+
+/** Khoảng ngày chọn được cho một học kỳ: trong hai năm dương lịch của năm học (VD 2026–2027). */
+export function semesterDateRange(semester: number, cohort: string): { min: string; max: string } {
+  const [from, to] = academicYear(semester, cohort).split("–");
+  return { min: `${from}-01-01`, max: `${to}-12-31` };
+}
+
 /** Khóa chọn được ở hồ sơ và năm nhập học (HK1, HK2 thuộc năm học đầu tiên). */
 export const COHORTS: { id: string; startYear: number }[] = [
   { id: "K25", startYear: 2025 },

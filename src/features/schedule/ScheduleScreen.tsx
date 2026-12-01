@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { navigate } from "../../app/nav";
+import { DateField } from "../../components/DateField";
 import { Field, Hud, Mascot, Modal, Panel, toast, undoToast, useNow } from "../../components/ui";
-import { COURSE_BY_ID } from "../../data/curriculum";
-import { recordOf, scheduleCourses, semesterCount } from "../../domain/progress";
+import { COURSE_BY_ID, classKindsOf, examPartLabel, hasBothKinds } from "../../data/curriculum";
+import { recordOf, scheduleCourses, semestersUpTo } from "../../domain/progress";
 import { buildIcs, downloadText } from "../../lib/files";
 import { CLASS_COLORS, inkOn, isHexColor } from "../../lib/color";
 import { actions, getState, useAppState } from "../../lib/store";
@@ -29,6 +30,8 @@ import {
   semesterWeekCount,
   toDateInput,
   weekRange,
+  semesterName,
+  semesterDateRange,
 } from "../../lib/time";
 import type { AppData, ClassEntry, ClassKind, ExamEntry, ExamKind } from "../../types";
 
@@ -102,22 +105,44 @@ function classErrors(draft: ClassDraft, maxWeek: number) {
   return errors;
 }
 
-function examErrors(draft: ExamDraft) {
+function examErrors(draft: ExamDraft, range: { min: string; max: string }) {
   const errors: Partial<Record<keyof ExamDraft, string>> = {};
   if (!draft.courseId) errors.courseId = "Chưa chọn môn học";
   if (!parseDate(draft.date)) errors.date = "Chọn ngày thi";
+  else if (draft.date < range.min || draft.date > range.max)
+    errors.date = `Ngày thi phải trong năm ${range.min.slice(0, 4)} hoặc ${range.max.slice(0, 4)} (năm học của học kỳ)`;
   if (!draft.time) errors.time = "Chọn giờ thi";
   if (!draft.room.trim()) errors.room = "Nhập phòng thi";
   return errors;
 }
 
-/** Chọn buổi Lý thuyết hay Thực hành. */
-function KindPicker(props: { value: ClassKind; onChange: (kind: ClassKind) => void }) {
+/** “Cuối kỳ”, “Cuối kỳ · Thực hành”… (phần thi chỉ ghi khi học phần chia Lý thuyết/Thực hành). */
+function examTitle(exam: Pick<ExamEntry, "kind" | "courseId" | "part">): string {
+  const part = examPartLabel(exam);
+  return part ? `${EXAM_KIND[exam.kind]} · ${part}` : EXAM_KIND[exam.kind];
+}
+
+/** Tên loại buổi của lịch học; học phần chỉ có giờ đề tài (khóa luận, thực tập) thì không ghi. */
+function kindLabel(item: Pick<ClassEntry, "courseId" | "kind">): string | null {
+  return classKindsOf(item.courseId).length === 0 ? null : CLASS_KIND[item.kind];
+}
+
+/**
+ * Chọn buổi Lý thuyết hay Thực hành – chỉ hiện khi CTĐT chia tiết Lý thuyết và Thực hành cho học
+ * phần đó; môn chỉ có một loại tiết (hoặc chỉ có giờ đề tài) thì không có ô chọn.
+ */
+function KindPicker(props: {
+  courseId: string;
+  value: ClassKind;
+  onChange: (kind: ClassKind) => void;
+}) {
+  const kinds = classKindsOf(props.courseId);
+  if (!props.courseId || kinds.length < 2) return null;
   return (
     <div className="field">
       <span className="field-label">Lý thuyết / Thực hành *</span>
       <div className="seg" role="group" aria-label="Loại buổi học">
-        {(Object.keys(CLASS_KIND) as ClassKind[]).map((kind) => (
+        {kinds.map((kind) => (
           <button
             key={kind}
             type="button"
@@ -144,6 +169,7 @@ function AddForm(props: {
 }) {
   const { data } = props;
   const [semester, setSemester] = useState(props.editExam?.semester ?? props.semester);
+  const examRange = semesterDateRange(semester, data.profile.cohort);
   const maxWeek = semesterWeekCount(data.profile, semester, data.classes);
   const monday = semesterMonday(data.profile, semester);
   // Chỉ các học phần đã đặt vào học kỳ này và đang học / đã học (bước Học kỳ → Trạng thái ở trang Học phần).
@@ -179,7 +205,8 @@ function AddForm(props: {
       note: "",
     },
   );
-  const errors = tab === "class" ? classErrors(classDraft, maxWeek) : examErrors(examDraft);
+  const errors =
+    tab === "class" ? classErrors(classDraft, maxWeek) : examErrors(examDraft, examRange);
   const valid = Object.keys(errors).length === 0;
   const show = (key: string) =>
     touched ? ((errors as Record<string, string>)[key] ?? null) : null;
@@ -200,7 +227,7 @@ function AddForm(props: {
       const clash = data.classes.find((item) => classesOverlap(classDraft, item));
       if (clash && !force)
         return setConflict(
-          `Trùng lịch với ${courseName(clash.courseId)} – ${CLASS_KIND[clash.kind]} (${DAY_NAMES[clash.day - 1]}, ${clash.start}–${clash.end}).`,
+          `Trùng lịch với ${courseName(clash.courseId)}${kindLabel(clash) ? ` – ${kindLabel(clash)}` : ""} (${DAY_NAMES[clash.day - 1]}, ${clash.start}–${clash.end}).`,
         );
       actions.saveClass(classDraft);
       toast("Đã cập nhật lịch học");
@@ -210,12 +237,12 @@ function AddForm(props: {
         const current = data.profile.currentSemester;
         const hidden =
           clash.semester > current
-            ? ` Lịch thi này thuộc HK${clash.semester}, vượt quá học kỳ hiện tại (HK${current}); chọn HK${clash.semester} ở trang TKB & Thi để xem, sửa hoặc xóa.`
+            ? ` Lịch thi này thuộc ${semesterName(clash.semester)}, vượt quá học kỳ hiện tại (${semesterName(current)}); chọn ${semesterName(clash.semester)} ở trang TKB & Thi để xem, sửa hoặc xóa.`
             : clash.semester !== semester
-              ? ` Lịch thi này thuộc HK${clash.semester}.`
+              ? ` Lịch thi này thuộc ${semesterName(clash.semester)}.`
               : "";
         return setConflict(
-          `Trùng ca thi với ${courseName(clash.courseId)} – HK${clash.semester} · ${EXAM_KIND[clash.kind]} · ${formatDate(clash.date)} lúc ${clash.time} · Phòng ${clash.room}.${hidden}`,
+          `Trùng ca thi với ${courseName(clash.courseId)} – ${semesterName(clash.semester)} · ${examTitle(clash)} · ${formatDate(clash.date)} lúc ${clash.time} · Phòng ${clash.room}.${hidden}`,
         );
       }
       actions.saveExam(examDraft);
@@ -226,7 +253,7 @@ function AddForm(props: {
 
   const weekHint = monday
     ? `${shortDate(weekRange(monday, classDraft.weekFrom).from)} – ${shortDate(weekRange(monday, classDraft.weekTo).to)}`
-    : `Chưa nhập ngày bắt đầu HK${semester} ở trang Dữ liệu`;
+    : `Chưa nhập ngày bắt đầu ${semesterName(semester)} ở trang Dữ liệu`;
 
   return (
     <Modal
@@ -275,26 +302,20 @@ function AddForm(props: {
           value={semester}
           onChange={(event) => changeSemester(Number(event.target.value))}
         >
-          {Array.from(
-            {
-              length: Math.min(
-                semesterCount(data.profile),
-                Math.max(data.profile.currentSemester, semester),
-              ),
-            },
-            (_, index) => index + 1,
-          ).map((value) => (
-            <option key={value} value={value}>
-              HK{value}
-            </option>
-          ))}
+          {semestersUpTo(data.profile, Math.max(data.profile.currentSemester, semester)).map(
+            (value) => (
+              <option key={value} value={value}>
+                {semesterName(value)}
+              </option>
+            ),
+          )}
         </select>
       </Field>
       {courseOptions.length === 0 && (
         <div className="demo-note" style={{ alignItems: "center" }}>
           <span style={{ flex: 1 }}>
-            Chưa có học phần nào của HK{semester} ở trạng thái “Đang học” hoặc “Đã hoàn thành”. Hãy
-            sang trang Học phần &amp; Điểm chọn học kỳ và trạng thái cho môn trước.
+            Chưa có học phần nào của {semesterName(semester)} ở trạng thái “Đang học” hoặc “Đã hoàn
+            thành”. Hãy sang trang Học phần &amp; Điểm chọn học kỳ và trạng thái cho môn trước.
           </span>
           <button className="btn btn-sm" onClick={() => navigate("courses")}>
             Mở Học phần
@@ -308,9 +329,16 @@ function AddForm(props: {
             <select
               className={`select${show("courseId") ? " is-error" : ""}`}
               value={classDraft.courseId}
-              onChange={(event) => setClassDraft({ ...classDraft, courseId: event.target.value })}
+              onChange={(event) => {
+                // Đổi môn: loại buổi về loại tiết của môn đó (VD môn chỉ có lý thuyết).
+                const courseId = event.target.value;
+                const kinds = classKindsOf(courseId);
+                const kind =
+                  kinds.length && !kinds.includes(classDraft.kind) ? kinds[0] : classDraft.kind;
+                setClassDraft({ ...classDraft, courseId, kind });
+              }}
             >
-              <option value="">— Chọn môn của HK{semester} —</option>
+              <option value="">— Chọn môn của {semesterName(semester)} —</option>
               {courseOptions.map((course) => (
                 <option key={course.id} value={course.id}>
                   {course.id} – {course.name}
@@ -319,6 +347,7 @@ function AddForm(props: {
             </select>
           </Field>
           <KindPicker
+            courseId={classDraft.courseId}
             value={classDraft.kind}
             onChange={(kind) => setClassDraft({ ...classDraft, kind })}
           />
@@ -410,9 +439,18 @@ function AddForm(props: {
             <select
               className={`select${show("courseId") ? " is-error" : ""}`}
               value={examDraft.courseId}
-              onChange={(event) => setExamDraft({ ...examDraft, courseId: event.target.value })}
+              onChange={(event) => {
+                // Môn có cả tiết LT và TH: chọn thi phần nào (mặc định Lý thuyết); môn khác bỏ phần thi.
+                const courseId = event.target.value;
+                const { part, ...rest } = examDraft;
+                setExamDraft(
+                  hasBothKinds(courseId)
+                    ? { ...rest, courseId, part: part ?? "theory" }
+                    : { ...rest, courseId },
+                );
+              }}
             >
-              <option value="">— Chọn môn của HK{semester} —</option>
+              <option value="">— Chọn môn của {semesterName(semester)} —</option>
               {courseOptions.map((course) => (
                 <option key={course.id} value={course.id}>
                   {course.id} – {course.name}
@@ -420,6 +458,24 @@ function AddForm(props: {
               ))}
             </select>
           </Field>
+          {hasBothKinds(examDraft.courseId) && (
+            <div className="field">
+              <span className="field-label">Thi phần *</span>
+              <div className="seg" role="group" aria-label="Thi phần Lý thuyết hay Thực hành">
+                {(["theory", "lab"] as ClassKind[]).map((part) => (
+                  <button
+                    key={part}
+                    type="button"
+                    className={`btn${(examDraft.part ?? "theory") === part ? " is-on" : ""}`}
+                    aria-pressed={(examDraft.part ?? "theory") === part}
+                    onClick={() => setExamDraft({ ...examDraft, part })}
+                  >
+                    {CLASS_KIND[part]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="grid-2">
             <Field label="Loại kỳ thi">
               <select
@@ -445,11 +501,15 @@ function AddForm(props: {
               />
             </Field>
             <Field label="Ngày thi *" error={show("date")}>
-              <input
-                className={`input${show("date") ? " is-error" : ""}`}
-                type="date"
+              {/* dd/mm/yyyy; chỉ chọn ngày trong hai năm của năm học của học kỳ */}
+              <DateField
+                label="Ngày thi"
                 value={examDraft.date}
-                onChange={(event) => setExamDraft({ ...examDraft, date: event.target.value })}
+                min={examRange.min}
+                max={examRange.max}
+                rangeHint={`Năm học ${academicYear(semester, data.profile.cohort)}: chỉ chọn ngày trong năm ${academicYear(semester, data.profile.cohort).replace("–", " hoặc ")}`}
+                invalid={!!show("date")}
+                onChange={(date) => setExamDraft({ ...examDraft, date })}
               />
             </Field>
             <Field label="Giờ thi *" error={show("time")}>
@@ -547,11 +607,15 @@ function ClassDetail({
         <dd>
           {item.courseId} – {course?.credits ?? "?"} TC
         </dd>
-        <dt>Hình thức</dt>
-        <dd>{CLASS_KIND[item.kind]}</dd>
+        {kindLabel(item) && (
+          <>
+            <dt>Hình thức</dt>
+            <dd>{kindLabel(item)}</dd>
+          </>
+        )}
         <dt>Học kỳ</dt>
         <dd>
-          HK{item.semester} · {academicYear(item.semester, cohort)}
+          {semesterName(item.semester)} · {academicYear(item.semester, cohort)}
         </dd>
         <dt>Thứ</dt>
         <dd>{DAY_NAMES[item.day - 1] === "CN" ? "Chủ nhật" : DAY_NAMES[item.day - 1]}</dd>
@@ -612,7 +676,7 @@ function ClassEdit({
     );
     if (clash && !force)
       return setConflict(
-        `Trùng lịch với ${courseName(clash.courseId)} – ${CLASS_KIND[clash.kind]} (${DAY_NAMES[clash.day - 1]}, ${clash.start}–${clash.end}).`,
+        `Trùng lịch với ${courseName(clash.courseId)}${kindLabel(clash) ? ` – ${kindLabel(clash)}` : ""} (${DAY_NAMES[clash.day - 1]}, ${clash.start}–${clash.end}).`,
       );
     // Tách lịch cũ: phần tuần ngoài phạm vi giữ nguyên, phần trong phạm vi nhận thay đổi.
     actions.removeClass(item.id);
@@ -643,7 +707,11 @@ function ClassEdit({
       <div className="well">
         {item.courseId} – {courseName(item.courseId)}
       </div>
-      <KindPicker value={draft.kind} onChange={(kind) => setDraft({ ...draft, kind })} />
+      <KindPicker
+        courseId={item.courseId}
+        value={draft.kind}
+        onChange={(kind) => setDraft({ ...draft, kind })}
+      />
       <div className="grid-2">
         <Field label="Thứ *">
           <select
@@ -789,8 +857,8 @@ export function ScheduleScreen() {
     );
   };
   const semesters = useMemo(
-    () => (filter === "all" ? Array.from({ length: current }, (_, i) => i + 1) : [filter]),
-    [filter, current],
+    () => (filter === "all" ? semestersUpTo(data.profile, current) : [filter]),
+    [filter, current, data.profile],
   );
   const slots = useMemo(
     () => buildWeeks(data.profile, semesters, data.classes),
@@ -865,7 +933,7 @@ export function ScheduleScreen() {
         <div className="banner" role="status">
           <div className="banner-name display">{courseName(upcoming.courseId)}</div>
           <div className="banner-body">
-            <span>Thi {EXAM_KIND[upcoming.kind].toLowerCase()}</span>
+            <span>Thi {examTitle(upcoming).toLowerCase()}</span>
             <div className="banner-date">
               {[
                 ["Ngày", examDate(upcoming).getDate()],
@@ -932,20 +1000,20 @@ export function ScheduleScreen() {
 
       <div className="sem-pick" role="group" aria-label="Chọn học kỳ">
         <span className="field-label">Học kỳ:</span>
-        {Array.from({ length: current }, (_, i) => i + 1).map((value) => (
+        {semestersUpTo(data.profile, current).map((value) => (
           <button
             key={value}
             className={`btn btn-sm${filter === value ? " is-on" : ""}`}
             aria-pressed={filter === value}
             onClick={() => chooseFilter(value)}
           >
-            HK{value}
+            {semesterName(value)}
           </button>
         ))}
         <button
           className={`btn btn-sm${filter === "all" ? " is-on" : ""}`}
           aria-pressed={filter === "all"}
-          title={`Từ HK1 tới học kỳ hiện tại (HK${current})`}
+          title={`Từ HK1 tới học kỳ hiện tại (${semesterName(current)})`}
           onClick={() => chooseFilter("all")}
         >
           Tất cả
@@ -955,10 +1023,10 @@ export function ScheduleScreen() {
             key={value}
             className={`btn btn-sm is-ahead${filter === value ? " is-on" : ""}`}
             aria-pressed={filter === value}
-            title={`HK${value} vượt quá học kỳ hiện tại (HK${current})`}
+            title={`${semesterName(value)} vượt quá học kỳ hiện tại (${semesterName(current)})`}
             onClick={() => chooseFilter(value)}
           >
-            ⚠ HK{value}
+            ⚠ {semesterName(value)}
           </button>
         ))}
       </div>
@@ -971,14 +1039,15 @@ export function ScheduleScreen() {
             {ahead
               .map(
                 (item) =>
-                  `${[item.classes ? `${item.classes} lịch học` : "", item.exams ? `${item.exams} lịch thi` : ""].filter(Boolean).join(" và ")} thuộc HK${item.semester}`,
+                  `${[item.classes ? `${item.classes} lịch học` : "", item.exams ? `${item.exams} lịch thi` : ""].filter(Boolean).join(" và ")} thuộc ${semesterName(item.semester)}`,
               )
               .join("; ")}{" "}
-            – vượt quá học kỳ hiện tại của bạn (HK{current}) nên không nằm trong “Tất cả”, nhưng vẫn
-            được dùng để nhắc lịch và kiểm tra trùng. Hãy xem lại hoặc cập nhật học kỳ hiện tại.
+            – vượt quá học kỳ hiện tại của bạn ({semesterName(current)}) nên không nằm trong “Tất
+            cả”, nhưng vẫn được dùng để nhắc lịch và kiểm tra trùng. Hãy xem lại hoặc cập nhật học
+            kỳ hiện tại.
           </p>
           <button className="btn btn-sm" onClick={() => chooseFilter(ahead[0].semester)}>
-            Xem HK{ahead[0].semester}
+            Xem {semesterName(ahead[0].semester)}
           </button>
           <button className="btn btn-sm btn-primary" onClick={() => navigate("data", "semester")}>
             Cập nhật học kỳ hiện tại
@@ -997,7 +1066,7 @@ export function ScheduleScreen() {
               ◀ Trước
             </button>
             <div className="weekpick-label">
-              {filter === "all" && `HK${slot.semester} · `}Tuần {slot.week}
+              {filter === "all" && `${semesterName(slot.semester)} · `}Tuần {slot.week}
               <br />({shortDate(slot.from)} – {shortDate(slot.to)})
             </div>
             <button
@@ -1015,7 +1084,8 @@ export function ScheduleScreen() {
           )}
           {missingStart.length > 0 && (
             <span className="badge warn">
-              Chưa có ngày bắt đầu: {missingStart.map((value) => `HK${value}`).join(", ")}
+              Chưa có ngày bắt đầu:{" "}
+              {missingStart.map((value) => `${semesterName(value)}`).join(", ")}
             </span>
           )}
         </div>
@@ -1024,10 +1094,10 @@ export function ScheduleScreen() {
       {!slot && undated.length > 0 && (
         <div className="row">
           <span className="badge warn undated-note">
-            {missingStart.map((value) => `HK${value}`).join(", ")} chưa có ngày bắt đầu nên lịch
-            hiện theo thứ trong tuần, chưa chia tuần.{" "}
+            {missingStart.map((value) => `${semesterName(value)}`).join(", ")} chưa có ngày bắt đầu
+            nên lịch hiện theo thứ trong tuần, chưa chia tuần.{" "}
             {missingAhead.length === missingStart.length
-              ? `Ngày bắt đầu nhập được ở trang Dữ liệu khi ${missingAhead.map((value) => `HK${value}`).join(", ")} là học kỳ hiện tại.`
+              ? `Ngày bắt đầu nhập được ở trang Dữ liệu khi ${missingAhead.map((value) => `${semesterName(value)}`).join(", ")} là học kỳ hiện tại.`
               : "Nhập ngày bắt đầu ở trang Dữ liệu để xem theo tuần."}
           </span>
         </div>
@@ -1077,12 +1147,16 @@ export function ScheduleScreen() {
                           background: item.color,
                           color: inkOn(item.color),
                         }}
-                        title={`${courseName(item.courseId)} – ${CLASS_KIND[item.kind]}${place.lanes > 1 ? " (trùng giờ)" : ""}`}
+                        title={`${courseName(item.courseId)}${kindLabel(item) ? ` – ${kindLabel(item)}` : ""}${place.lanes > 1 ? " (trùng giờ)" : ""}`}
                         onClick={() => setDialog({ type: "detail", item })}
                       >
                         <b>{courseName(item.courseId)}</b>
-                        {CLASS_KIND[item.kind]}
-                        <br />
+                        {kindLabel(item) && (
+                          <>
+                            {kindLabel(item)}
+                            <br />
+                          </>
+                        )}
                         {item.start} – {item.end}
                         <br />
                         P.{item.room}
@@ -1131,8 +1205,12 @@ export function ScheduleScreen() {
                     {keepWords(courseName(item.courseId))}
                   </b>
                   <br />
-                  {CLASS_KIND[item.kind]}
-                  <br />
+                  {kindLabel(item) && (
+                    <>
+                      {kindLabel(item)}
+                      <br />
+                    </>
+                  )}
                   {item.start} – {item.end} · Phòng {item.room}
                 </button>
               ))}
@@ -1145,8 +1223,9 @@ export function ScheduleScreen() {
             <div className="empty tt-empty">
               <Mascot scale={2} />
               <p>
-                Chưa nhập ngày bắt đầu của {missingStart.map((value) => `HK${value}`).join(", ")}.
-                Hãy nhập thông tin học kỳ ở trang Dữ liệu để xem thời khóa biểu theo tuần.
+                Chưa nhập ngày bắt đầu của{" "}
+                {missingStart.map((value) => `${semesterName(value)}`).join(", ")}. Hãy nhập thông
+                tin học kỳ ở trang Dữ liệu để xem thời khóa biểu theo tuần.
               </p>
               <button className="btn btn-primary" onClick={() => navigate("data", "semester")}>
                 Nhập thông tin học kỳ
@@ -1179,8 +1258,8 @@ export function ScheduleScreen() {
                   <article key={exam.id} className={`exam-card${past ? " is-past" : ""}`}>
                     <h3>{courseName(exam.courseId)}</h3>
                     <div className="dim">
-                      {filter === "all" && `HK${exam.semester} · `}
-                      {EXAM_KIND[exam.kind]} – {shortDate(examDate(exam))} – {exam.time} – Phòng{" "}
+                      {filter === "all" && `${semesterName(exam.semester)} · `}
+                      {examTitle(exam)} – {shortDate(examDate(exam))} – {exam.time} – Phòng{" "}
                       {exam.room}
                     </div>
                     <div

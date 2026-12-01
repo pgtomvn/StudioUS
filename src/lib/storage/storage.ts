@@ -1,4 +1,4 @@
-import { COURSE_BY_ID, GROUPS } from "../../data/curriculum";
+import { COURSE_BY_ID, GROUPS, classKindsOf, hasBothKinds } from "../../data/curriculum";
 import { SEMESTER_LIMIT, STANDARD_SEMESTERS } from "../../domain/rules";
 import { COHORTS, DEFAULT_COHORT } from "../time";
 import type {
@@ -7,6 +7,7 @@ import type {
   CourseRecord,
   CourseStatus,
   ClassEntry,
+  ClassKind,
   ExamEntry,
   GradOptionId,
   Settings,
@@ -194,14 +195,26 @@ function normalize(input: unknown): AppData | null {
   const profile = { ...base.profile, ...(raw.profile as Partial<AppData["profile"]>) };
   if (!isObject(profile.semesters)) profile.semesters = {};
   if (!COHORTS.some((item) => item.id === profile.cohort)) profile.cohort = DEFAULT_COHORT;
+  // Học kỳ hiện tại: HK1–HK16; giá trị lạ về HK1.
+  profile.currentSemester = wholeSemester(Number(profile.currentSemester));
+  delete (profile as Partial<{ summers: unknown }>).summers;
+  profile.semesters = Object.fromEntries(
+    Object.entries(profile.semesters).filter(([key]) => Number.isInteger(Number(key))),
+  );
+  if (!profile.currentSemester || !isSemester(profile.currentSemester)) profile.currentSemester = 1;
   const records: AppData["records"] = {};
   for (const [id, value] of Object.entries(raw.records as Record<string, CourseRecord>)) {
     if (!isObject(value)) continue;
     const attempts = Array.isArray(value.attempts)
-      ? value.attempts.filter(isAttempt).map(({ semester, score }) => ({ semester, score }))
+      ? value.attempts
+          .map((item) =>
+            isObject(item) ? { ...item, semester: wholeSemester(item.semester) } : item,
+          )
+          .filter(isAttempt)
+          .map(({ semester, score }) => ({ semester, score }))
       : [];
     records[id] = {
-      semester: value.semester ?? null,
+      semester: wholeSemester(value.semester ?? null),
       status: STATUSES.includes(value.status) ? value.status : "todo",
       score: value.score ?? null,
       ...(attempts.length > 0 ? { attempts } : {}),
@@ -214,8 +227,8 @@ function normalize(input: unknown): AppData | null {
       record.semester ?? 0,
       ...(record.attempts ?? []).map((item) => item.semester ?? 0),
     ]),
-    ...(raw.classes as ClassEntry[]).map((item) => Number(item.semester) || 0),
-    ...(raw.exams as ExamEntry[]).map((item) => Number(item.semester) || 0),
+    ...(raw.classes as ClassEntry[]).map((item) => wholeSemester(Number(item.semester)) || 0),
+    ...(raw.exams as ExamEntry[]).map((item) => wholeSemester(Number(item.semester)) || 0),
   ];
   profile.semesterCount = Math.min(
     SEMESTER_LIMIT,
@@ -236,24 +249,39 @@ function normalize(input: unknown): AppData | null {
     conditions: { ...base.conditions, ...(raw.conditions as Partial<AppData["conditions"]>) },
     classes: (raw.classes as ClassEntry[]).map((item) => ({
       ...item,
-      semester: Number(item.semester) || profile.currentSemester,
-      kind: item.kind === "lab" ? "lab" : "theory",
+      semester: wholeSemester(Number(item.semester)) || profile.currentSemester,
+      kind: fitKind(item.courseId, item.kind === "lab" ? "lab" : "theory"),
     })),
-    exams: (raw.exams as ExamEntry[]).map((item) => ({
+    exams: (raw.exams as ExamEntry[]).map(({ part, ...item }) => ({
       ...item,
-      semester: Number(item.semester) || profile.currentSemester,
+      semester: wholeSemester(Number(item.semester)) || profile.currentSemester,
+      // Phần thi Lý thuyết/Thực hành chỉ giữ khi học phần có cả hai loại tiết.
+      ...(hasBothKinds(item.courseId) && (part === "theory" || part === "lab") ? { part } : {}),
     })),
     meta: { ...base.meta, ...(isObject(raw.meta) ? (raw.meta as Partial<AppData["meta"]>) : {}) },
   };
 }
 
+/** Học kỳ hợp lệ: HK1–HK16. */
 const isSemester = (value: unknown) =>
   value === null ||
   (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= SEMESTER_LIMIT);
+/**
+ * Bản thử học kỳ hè (01/12/2026, đã gỡ theo yêu cầu, chưa phát hành) lưu học kỳ dạng x.5: khi đọc lại
+ * dữ liệu trong trình duyệt thì chuyển sang học kỳ thường kế tiếp (VD 2.5 → HK3).
+ */
+const wholeSemester = <T>(value: T): T =>
+  (typeof value === "number" && !Number.isInteger(value) ? Math.ceil(value) : value) as T;
 const isScore = (value: unknown) =>
   value === null || (typeof value === "number" && value >= 0 && value <= 10);
 function isAttempt(value: unknown): value is Attempt {
   return isObject(value) && isSemester(value.semester) && isScore(value.score);
+}
+
+/** Loại buổi học phải khớp CTĐT: môn chỉ có tiết lý thuyết (hay thực hành) thì đổi về loại đó. */
+function fitKind(courseId: string, kind: ClassKind): ClassKind {
+  const kinds = classKindsOf(courseId);
+  return kinds.length > 0 && !kinds.includes(kind) ? kinds[0] : kind;
 }
 
 export type LoadStatus = "ok" | "empty" | "corrupt" | "unavailable";
@@ -388,7 +416,9 @@ export function validateImport(fileName: string, text: string): ImportResult {
     const attemptsOk =
       value.attempts === undefined ||
       (Array.isArray(value.attempts) && value.attempts.every(isAttempt));
-    if (!COURSE_BY_ID.has(courseId) || !scoreOk || !statusOk || !attemptsOk) invalid += 1;
+    const semesterOk = isSemester(value.semester ?? null);
+    if (!COURSE_BY_ID.has(courseId) || !scoreOk || !statusOk || !attemptsOk || !semesterOk)
+      invalid += 1;
   }
   if (invalid > 0)
     return {

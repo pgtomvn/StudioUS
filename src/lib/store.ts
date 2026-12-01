@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { COURSE_BY_ID, GROUP_BY_ID, GROUPS, PE_GROUP } from "../data/curriculum";
-import { hasHistory, peState, recordOf, semesterCount } from "../domain/progress";
+import { hasHistory, nextSemester, peState, recordOf } from "../domain/progress";
 import { isPass } from "../domain/rules";
 import { affection, affectionLines, react } from "./mascot";
 import type {
@@ -234,10 +234,9 @@ export const actions = {
     if (!previous || previous.status !== "done" || previous.score === null) return;
     const { profile } = state.data;
     const last = previous.semester ?? profile.currentSemester;
+    // Học kỳ hiện tại nếu lần trước học ở học kỳ trước đó; nếu không thì học kỳ kế tiếp.
     const semester =
-      profile.currentSemester > last
-        ? profile.currentSemester
-        : Math.min(semesterCount(profile), last + 1);
+      profile.currentSemester > last ? profile.currentSemester : nextSemester(profile, last);
     actions.setRecord(courseId, {
       semester,
       status: "retake",

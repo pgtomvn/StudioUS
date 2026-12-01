@@ -1,6 +1,6 @@
 import { navigate } from "../../app/nav";
 import { Bar, Icon, Mascot, Panel, undoToast, useNow } from "../../components/ui";
-import { COURSE_BY_ID, MAJOR_NAME } from "../../data/curriculum";
+import { COURSE_BY_ID, MAJOR_NAME, examPartLabel } from "../../data/curriculum";
 import { SAMPLES } from "../../data/sample.demo";
 import { computeStats, formatGpa, semesterGpa, semesterInfoStatus } from "../../domain/progress";
 import { TOTAL_CREDITS_REQUIRED, rankOf } from "../../domain/rules";
@@ -13,6 +13,8 @@ import {
   pad2,
   semestersAhead,
   shortDate,
+  semesterName,
+  studyYear,
 } from "../../lib/time";
 
 const EXAM_KIND = { mid: "Giữa kỳ", final: "Cuối kỳ", other: "Kỳ thi" } as const;
@@ -24,7 +26,7 @@ export function DashboardScreen() {
   const exam = nextExam(data.exams, now);
   const parts = exam ? countdownParts(examDate(exam), now) : null;
   // Năm học theo học kỳ hiện tại (HK9, HK10 của người học chậm là năm 5).
-  const year = Math.ceil(data.profile.currentSemester / 2);
+  const year = studyYear(data.profile.currentSemester);
   const termGpa = semesterGpa(data, data.profile.currentSemester).gpa;
   const semesterInfo = semesterInfoStatus(data.profile);
   const scheduleAhead = semestersAhead(data);
@@ -72,7 +74,7 @@ export function DashboardScreen() {
             {semesterInfo.missing.length > 0 && (
               <p>
                 Chưa nhập đủ thông tin học kỳ ({semesterInfo.filled}/{semesterInfo.total}): thiếu{" "}
-                {semesterInfo.missing.map((value) => `HK${value}`).join(", ")}.
+                {semesterInfo.missing.map((value) => `${semesterName(value)}`).join(", ")}.
               </p>
             )}
             {stats.aheadOfSemester.length > 0 && (
@@ -84,8 +86,8 @@ export function DashboardScreen() {
             {scheduleAhead.length > 0 && (
               <p>
                 Có lịch học/lịch thi thuộc{" "}
-                {scheduleAhead.map((item) => `HK${item.semester}`).join(", ")} – vượt quá học kỳ
-                hiện tại.
+                {scheduleAhead.map((item) => `${semesterName(item.semester)}`).join(", ")} – vượt
+                quá học kỳ hiện tại.
               </p>
             )}
           </div>
@@ -123,7 +125,7 @@ export function DashboardScreen() {
                 <Icon name="sword" size={1.5} />
                 <span className="display">Cấp {year}</span>
                 <span className="dim">
-                  · Năm {year} · HK{data.profile.currentSemester}
+                  · Năm {year} · {semesterName(data.profile.currentSemester)}
                 </span>
               </div>
               <div className="faction">
@@ -153,9 +155,9 @@ export function DashboardScreen() {
             <div className="stat">
               <div
                 className="stat-label"
-                title={`GPA học kỳ hiện tại (HK${data.profile.currentSemester}): mọi học phần đã học trong học kỳ, cả Đạt và Chưa đạt`}
+                title={`GPA học kỳ hiện tại (${semesterName(data.profile.currentSemester)}): mọi học phần đã học trong học kỳ, cả Đạt và Chưa đạt`}
               >
-                <Icon name="heartTerm" size={1} /> GPA HK{data.profile.currentSemester}{" "}
+                <Icon name="heartTerm" size={1} /> GPA {semesterName(data.profile.currentSemester)}{" "}
                 <span className="stat-scale">(hệ 10)</span>
               </div>
               <div className={`stat-value num${termGpa === null ? " is-empty" : ""}`}>
@@ -225,7 +227,9 @@ export function DashboardScreen() {
                     {keepWords(COURSE_BY_ID.get(exam.courseId)?.name ?? exam.courseId)}
                   </div>
                   <div>
-                    {EXAM_KIND[exam.kind]} · {shortDate(examDate(exam))} · {exam.time}
+                    {EXAM_KIND[exam.kind]}
+                    {examPartLabel(exam) ? ` · ${examPartLabel(exam)}` : ""} ·{" "}
+                    {shortDate(examDate(exam))} · {exam.time}
                   </div>
                   <div>Phòng thi: {exam.room}</div>
                 </div>

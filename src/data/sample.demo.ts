@@ -219,6 +219,7 @@ export function createSampleData(now = new Date()): AppData {
     exams: [
       exam("e1", {
         courseId: "MTH00022",
+        part: "theory",
         semester: 2,
         kind: "mid",
         date: day(today, 5),
@@ -234,8 +235,10 @@ export function createSampleData(now = new Date()): AppData {
         room: "B11",
         remindDays: 3,
       }),
+      // Thi thực hành (CTDL có cả tiết Lý thuyết và Thực hành)
       exam("e3", {
         courseId: "CSC10004",
+        part: "lab",
         semester: 2,
         kind: "final",
         date: day(today, 45),
@@ -270,7 +273,7 @@ export function createSampleData(now = new Date()): AppData {
  *  - Học dư một học phần tự chọn tự do: TC tích lũy vượt 138 (VD 142 / 138), thanh tiến độ đầy,
  *    đổi màu hoàn thành, còn lại 0 TC.
  *  - Thể dục 1, 2 đạt, GDQP-AN đạt, IELTS 6.0 (đạt chuẩn) → đủ điều kiện tốt nghiệp.
- *  - Học lại: một môn rớt 2 lần (HK1, HK3) rồi đạt ở HK8, một môn rớt ở HK2 rồi đạt ở HK4 (lịch sử
+ *  - Học lại: một môn rớt 2 lần (HK1, HK3) rồi đạt ở HK8, một môn rớt ở HK2 rồi học lại đạt ở HK4 (lịch sử
  *    học lại); GPA HK8 tính các môn có điểm ở HK8.
  *  - Lịch học HK8 và lịch thi đã qua (không còn lịch thi sắp tới).
  * Điểm cố định theo mã học phần (6.0–9.6, không ngẫu nhiên) để kết quả kiểm thử ổn định.
@@ -282,19 +285,16 @@ export function createCompletedSampleData(now = new Date()): AppData {
     return toDateInput(date);
   };
   const last = 8;
-  const hkLast = mondayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7 * 15));
-  const startOf = (semester: number) =>
-    new Date(
-      hkLast.getFullYear(),
-      hkLast.getMonth(),
-      hkLast.getDate() - 7 * 22 * (last - semester),
-    );
+  // Ngày học kỳ theo năm học của K26 (HK1–HK2: 2026–2027 … HK7–HK8: 2029–2030): học kỳ lẻ từ
+  // tháng 9 tới tháng 1, học kỳ chẵn từ tháng 2 tới tháng 6.
   const semesters: Record<string, SemesterInfo> = {};
-  for (let semester = 1; semester <= last; semester++)
-    semesters[String(semester)] = {
-      start: day(startOf(semester), 0),
-      end: day(startOf(semester), 7 * 18 - 1),
-    };
+  const startYear = 2026;
+  for (let semester = 1; semester <= last; semester++) {
+    const year = startYear + Math.floor((semester - 1) / 2);
+    const start =
+      semester % 2 === 1 ? mondayOf(new Date(year, 8, 7)) : mondayOf(new Date(year + 1, 1, 16));
+    semesters[String(semester)] = { start: day(start, 0), end: day(start, 7 * 18 - 1) };
+  }
 
   const scoreOf = (id: string) => {
     let hash = 0;
@@ -335,7 +335,7 @@ export function createCompletedSampleData(now = new Date()): AppData {
   // Giáo dục thể chất (không tính vào 138 TC và GPA)
   records.BAA00021 = { semester: 1, status: "done", score: 8.0 };
   records.BAA00022 = { semester: 2, status: "done", score: 8.5 };
-  // Học lại: rớt 2 lần rồi đạt ở HK8; rớt ở HK2 rồi đạt ở HK4.
+  // Học lại: rớt 2 lần rồi đạt ở HK8; rớt ở HK2 rồi học lại đạt ở HK4.
   records.BAA00003 = {
     semester: last,
     status: "done",
@@ -399,9 +399,10 @@ export function createCompletedSampleData(now = new Date()): AppData {
     ],
     exams: [
       {
+        // Lịch thi đã qua của HK1 (năm học 2026–2027).
         id: "x1",
-        courseId: "BAA00003",
-        semester: last,
+        courseId: "MTH00021",
+        semester: 1,
         kind: "final",
         date: day(new Date(now.getFullYear(), now.getMonth(), now.getDate()), -10),
         time: "07:30",

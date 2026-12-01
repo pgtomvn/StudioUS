@@ -1,4 +1,4 @@
-import { COURSE_BY_ID } from "../data/curriculum";
+import { COURSE_BY_ID, classKindsOf, examPartLabel } from "../data/curriculum";
 import type { AppData } from "../types";
 import { examDate, pad2, semesterMonday, weekRange } from "./time";
 
@@ -49,7 +49,12 @@ export function buildIcs(data: AppData): string {
       `DTSTART:${at(item.start)}`,
       `DTEND:${at(item.end)}`,
       `RRULE:FREQ=WEEKLY;COUNT=${Math.max(1, item.weekTo - item.weekFrom + 1)}`,
-      `SUMMARY:${escapeText(`${course?.name ?? item.courseId} (${item.kind === "lab" ? "Thực hành" : "Lý thuyết"})`)}`,
+      // Học phần chỉ có giờ đề tài (khóa luận, thực tập) không ghi Lý thuyết/Thực hành.
+      `SUMMARY:${escapeText(
+        classKindsOf(item.courseId).length === 0
+          ? (course?.name ?? item.courseId)
+          : `${course?.name ?? item.courseId} (${item.kind === "lab" ? "Thực hành" : "Lý thuyết"})`,
+      )}`,
       `LOCATION:${escapeText(item.room)}`,
       `DESCRIPTION:${escapeText(item.note)}`,
       "END:VEVENT",
@@ -67,7 +72,7 @@ export function buildIcs(data: AppData): string {
       `DTSTAMP:${stamp(new Date())}`,
       `DTSTART:${stamp(start)}`,
       `DTEND:${stamp(end)}`,
-      `SUMMARY:${escapeText(`${kind}: ${course?.name ?? exam.courseId}`)}`,
+      `SUMMARY:${escapeText(`${kind}: ${course?.name ?? exam.courseId}${examPartLabel(exam) ? ` (${examPartLabel(exam)})` : ""}`)}`,
       `LOCATION:${escapeText(exam.room)}`,
       `DESCRIPTION:${escapeText(exam.note)}`,
       "END:VEVENT",

@@ -4,6 +4,7 @@ import { recordOf } from "../../domain/progress";
 import { convertScore, isPass } from "../../domain/rules";
 import { actions, getState, useAppState } from "../../lib/store";
 import { keepWords } from "../../lib/text";
+import { semesterName } from "../../lib/time";
 import type { Course, CourseStatus } from "../../types";
 
 /* ------------------------------------------------------------------ tính thử điểm */
@@ -403,7 +404,7 @@ export function RetakeHistory({
     const item = attempts[index];
     actions.removeAttempt(course.id, index);
     undoToast(
-      `Đã xóa lần ${index + 1} (HK${item.semester ?? "?"}${item.score !== null ? ` · ${item.score}` : ""}) khỏi lịch sử.`,
+      `Đã xóa lần ${index + 1} (${semesterName(item.semester)}${item.score !== null ? ` · ${item.score}` : ""}) khỏi lịch sử.`,
       () => actions.restore(before, { records: [course.id] }),
     );
   };
@@ -425,7 +426,7 @@ export function RetakeHistory({
         {attempts.map((item, index) => (
           <li key={index} className="history-row">
             <span className="h-turn">Lần {index + 1}</span>
-            <span>HK{item.semester ?? "?"}</span>
+            <span>{semesterName(item.semester)}</span>
             <span className="h-score num">{item.score === null ? "—" : item.score.toFixed(1)}</span>
             <ResultCells score={item.score} />
             <button
@@ -440,7 +441,7 @@ export function RetakeHistory({
         ))}
         <li className="history-row is-current">
           <span className="h-turn">Lần {attempts.length + 1}</span>
-          <span>HK{record.semester ?? "?"}</span>
+          <span>{semesterName(record.semester)}</span>
           {currentScore !== null ? (
             <>
               <span className="h-score num">{currentScore.toFixed(1)}</span>

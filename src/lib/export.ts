@@ -1,4 +1,11 @@
-import { COURSE_BY_ID, GROUPS, MAJOR_NAME, blockLabel } from "../data/curriculum";
+import {
+  COURSE_BY_ID,
+  GROUPS,
+  MAJOR_NAME,
+  blockLabel,
+  classKindsOf,
+  examPartLabel,
+} from "../data/curriculum";
 import {
   activeEntries,
   computeStats,
@@ -11,7 +18,7 @@ import {
 } from "../domain/progress";
 import { convertScore, isPass, languageResult, rankOf } from "../domain/rules";
 import type { AppData, CourseStatus } from "../types";
-import { DAY_NAMES, formatDate, toDateInput } from "./time";
+import { DAY_NAMES, formatDate, semesterName, toDateInput } from "./time";
 import type { Cell, Sheet } from "./xlsx";
 
 const STATUS: Record<CourseStatus, string> = {
@@ -83,7 +90,7 @@ export function courseTable(data: AppData): Cell[][] {
       course.name,
       course.credits,
       course.kind,
-      record.semester === null ? "" : `HK${record.semester}`,
+      record.semester === null ? "" : `${semesterName(record.semester)}`,
       isDropped ? `Đã bỏ chọn (${STATUS[record.status]})` : STATUS[record.status],
       scored ? record.score : "",
       scored ? convertScore(record.score!).point4 : "",
@@ -92,7 +99,7 @@ export function courseTable(data: AppData): Cell[][] {
       attempts
         .map(
           (item, index) =>
-            `Lần ${index + 1}: HK${item.semester ?? "?"} – ${item.score ?? "chưa có điểm"}`,
+            `Lần ${index + 1}: ${semesterName(item.semester)} – ${item.score ?? "chưa có điểm"}`,
         )
         .join("; "),
     ]);
@@ -129,14 +136,14 @@ export function workbookSheets(data: AppData, now = new Date()): Sheet[] {
     ["Họ tên", profile.name],
     ["Ngành", MAJOR_NAME],
     ["Khóa", profile.cohort],
-    ["Học kỳ hiện tại", `HK${profile.currentSemester}`],
+    ["Học kỳ hiện tại", `${semesterName(profile.currentSemester)}`],
     ["Số học kỳ của kế hoạch", semesterCount(profile)],
     ["TC tích lũy", stats.earned],
     ["TC tính vào yêu cầu 138 TC", stats.counted],
     ["TC còn thiếu", stats.missing],
     ["GPA tích lũy (hệ 10)", gpaCell(stats.gpa)],
     [
-      `GPA HK${profile.currentSemester} (hệ 10)`,
+      `GPA ${semesterName(profile.currentSemester)} (hệ 10)`,
       gpaCell(semesterGpa(data, profile.currentSemester).gpa),
     ],
     ["Xếp loại", rankOf(stats.gpa)],
@@ -164,10 +171,14 @@ export function workbookSheets(data: AppData, now = new Date()): Sheet[] {
     ...[...data.classes]
       .sort((a, b) => a.semester - b.semester || a.day - b.day || a.start.localeCompare(b.start))
       .map((item) => [
-        `HK${item.semester}`,
+        `${semesterName(item.semester)}`,
         item.courseId,
         name(item.courseId),
-        item.kind === "lab" ? "Thực hành" : "Lý thuyết",
+        classKindsOf(item.courseId).length === 0
+          ? "Đề tài"
+          : item.kind === "lab"
+            ? "Thực hành"
+            : "Lý thuyết",
         DAY_NAMES[item.day - 1],
         item.start,
         item.end,
@@ -192,10 +203,12 @@ export function workbookSheets(data: AppData, now = new Date()): Sheet[] {
     ...[...data.exams]
       .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
       .map((item) => [
-        `HK${item.semester}`,
+        `${semesterName(item.semester)}`,
         item.courseId,
         name(item.courseId),
-        EXAM_KIND[item.kind],
+        examPartLabel(item)
+          ? `${EXAM_KIND[item.kind]} · ${examPartLabel(item)}`
+          : EXAM_KIND[item.kind],
         formatDate(item.date),
         item.time,
         item.room,

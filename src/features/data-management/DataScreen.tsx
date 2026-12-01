@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { takeFocus } from "../../app/nav";
 import { Avatar, Field, Hud, Icon, Modal, Panel, toast, undoToast } from "../../components/ui";
-import { semesterCount, semesterInfoStatus } from "../../domain/progress";
+import {
+  allSemesters,
+  semesterCount,
+  semesterInfoStatus,
+  semestersUpTo,
+} from "../../domain/progress";
+import { DateField } from "../../components/DateField";
 import { SEMESTER_LIMIT, STANDARD_SEMESTERS } from "../../domain/rules";
 import { MAJOR_NAME } from "../../data/curriculum";
 import { SAMPLES } from "../../data/sample.demo";
@@ -24,7 +30,10 @@ import {
   formatDateTime,
   mondayOf,
   parseDate,
+  semesterDateRange,
+  semesterName,
   semesterWeekCount,
+  studyYear,
 } from "../../lib/time";
 
 const FORMATS: { id: ExportFormat; label: string; note: string }[] = [
@@ -68,7 +77,7 @@ function SemesterInfo({ highlight }: { highlight: boolean }) {
   const profile = data.profile;
   const status = semesterInfoStatus(profile);
   const complete = status.missing.length === 0;
-  const rows = Array.from({ length: profile.currentSemester }, (_, index) => index + 1);
+  const rows = semestersUpTo(profile, profile.currentSemester);
   return (
     <div className={`sem-info${highlight ? " is-focus" : ""}`} id="semester-info">
       <div className="group-head">
@@ -77,8 +86,8 @@ function SemesterInfo({ highlight }: { highlight: boolean }) {
           Đã nhập {status.filled}/{status.total} học kỳ
         </span>
         <span className="dim">
-          Đang ở HK{profile.currentSemester} nên cần nhập đủ HK1
-          {profile.currentSemester > 1 ? ` → HK${profile.currentSemester}` : ""}.
+          Đang ở {semesterName(profile.currentSemester)} nên cần nhập đủ HK1
+          {profile.currentSemester > 1 ? ` → ${semesterName(profile.currentSemester)}` : ""}.
         </span>
       </div>
       <div className="sem-head">
@@ -88,49 +97,56 @@ function SemesterInfo({ highlight }: { highlight: boolean }) {
         <span>Số tuần</span>
         <span>Tình trạng</span>
       </div>
-      {rows.map((semester) => {
+      {rows.map((semester, index) => {
         const info = profile.semesters[String(semester)] ?? { start: "", end: "" };
-        const previous = profile.semesters[String(semester - 1)];
+        const before = rows[index - 1];
+        const previous = before === undefined ? undefined : profile.semesters[String(before)];
         const start = parseDate(info.start);
         const end = parseDate(info.end);
+        const range = semesterDateRange(semester, profile.cohort);
+        const year = academicYear(semester, profile.cohort);
+        const rangeHint = `Năm học ${year}: chỉ chọn ngày trong năm ${year.replace("–", " hoặc ")}`;
+        const outside = (iso: string) => !!iso && (iso < range.min || iso > range.max);
         let problem: string | null = null;
         if (!info.start || !info.end) problem = "Thiếu ngày";
+        else if (outside(info.start) || outside(info.end)) problem = `Ngoài năm học ${year}`;
         else if (start && end && end <= start) problem = "Kết thúc phải sau bắt đầu";
         const overlap =
           !problem && previous?.end && info.start && info.start <= previous.end
-            ? `Bắt đầu trước khi HK${semester - 1} kết thúc`
+            ? `Bắt đầu trước khi ${semesterName(before)} kết thúc`
             : null;
         const weeks =
           start && end && end > start ? semesterWeekCount(profile, semester, data.classes) : null;
         return (
           <div key={semester} className={`sem-row${problem ? " is-missing" : ""}`}>
             <span className="sem-name">
-              <b>HK{semester}</b>
+              <b>{semesterName(semester)}</b>
               <small className="dim">Năm học {academicYear(semester, profile.cohort)}</small>
             </span>
-            <label className="sem-date">
+            <div className="sem-date">
               <span className="sem-cap">Ngày bắt đầu</span>
-              <input
-                className={`input${!info.start ? " is-error" : ""}`}
-                type="date"
-                aria-label={`Ngày bắt đầu HK${semester}`}
+              <DateField
+                label={`Ngày bắt đầu ${semesterName(semester)}`}
                 value={info.start}
-                onChange={(event) =>
-                  actions.setSemesterInfo(semester, { start: event.target.value })
-                }
+                min={range.min}
+                max={range.max}
+                rangeHint={rangeHint}
+                invalid={!info.start || outside(info.start)}
+                onChange={(value) => actions.setSemesterInfo(semester, { start: value })}
               />
-            </label>
-            <label className="sem-date">
+            </div>
+            <div className="sem-date">
               <span className="sem-cap">Ngày kết thúc</span>
-              <input
-                className={`input${!info.end || (start && end && end <= start) ? " is-error" : ""}`}
-                type="date"
-                aria-label={`Ngày kết thúc HK${semester}`}
-                min={info.start || undefined}
+              <DateField
+                label={`Ngày kết thúc ${semesterName(semester)}`}
                 value={info.end}
-                onChange={(event) => actions.setSemesterInfo(semester, { end: event.target.value })}
+                min={info.start && info.start > range.min ? info.start : range.min}
+                max={range.max}
+                rangeHint={rangeHint}
+                invalid={!info.end || outside(info.end) || !!(start && end && end <= start)}
+                onChange={(value) => actions.setSemesterInfo(semester, { end: value })}
               />
-            </label>
+            </div>
             <span className="sem-weeks">
               {weeks !== null ? `${weeks} tuần` : "—"}
               {start && start.getDay() !== 1 && (
@@ -187,11 +203,11 @@ function SemesterCount() {
           title={
             count >= SEMESTER_LIMIT
               ? `Tối đa ${SEMESTER_LIMIT} học kỳ`
-              : `Thêm HK${count + 1} khi cần học thêm (VD học lại, học chậm)`
+              : `Thêm ${semesterName(count + 1)} khi cần học thêm (VD học lại, học chậm)`
           }
           onClick={() => {
             actions.setSemesterCount(count + 1);
-            toast(`Đã thêm HK${count + 1}`);
+            toast(`Đã thêm ${semesterName(count + 1)}`);
           }}
         >
           + Thêm học kỳ
@@ -202,12 +218,12 @@ function SemesterCount() {
             disabled={!canRemove}
             title={
               canRemove
-                ? `Bớt HK${count}`
-                : `HK${count} đang là học kỳ hiện tại hoặc đã có dữ liệu (học phần, lịch, ngày học kỳ)`
+                ? `Bớt ${semesterName(count)}`
+                : `${semesterName(count)} đang là học kỳ hiện tại hoặc đã có dữ liệu (học phần, lịch, ngày học kỳ)`
             }
             onClick={() => {
               actions.setSemesterCount(count - 1);
-              toast(`Đã bớt HK${count}`);
+              toast(`Đã bớt ${semesterName(count)}`);
             }}
           >
             − Bớt
@@ -224,7 +240,6 @@ function SemesterCount() {
 function ProfileForm({ focusSemester }: { focusSemester: boolean }) {
   const { data } = useAppState();
   const profile = data.profile;
-  const count = semesterCount(profile);
   const [name, setName] = useState(profile.name);
   const [nameError, setNameError] = useState(false);
   // Đồng bộ lại khi hồ sơ đổi từ nơi khác (khôi phục file, nạp dữ liệu mẫu, đặt lại).
@@ -286,9 +301,9 @@ function ProfileForm({ focusSemester }: { focusSemester: boolean }) {
               actions.updateProfile({ currentSemester: Number(event.target.value) })
             }
           >
-            {Array.from({ length: count }, (_, index) => index + 1).map((semester) => (
+            {allSemesters(profile).map((semester) => (
               <option key={semester} value={semester}>
-                HK{semester} · Năm {Math.ceil(semester / 2)}
+                {semesterName(semester)} · Năm {studyYear(semester)}
               </option>
             ))}
           </select>

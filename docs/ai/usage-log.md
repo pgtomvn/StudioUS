@@ -868,3 +868,8 @@ Trước khi nộp: bổ sung prompt tiêu biểu cho phân tích, thiết kế 
 - Dữ liệu thử còn học kỳ dạng x.5 trong trình duyệt được chuyển sang học kỳ kế tiếp khi đọc (`wholeSemester` trong `src/lib/storage/storage.ts`); file khôi phục có x.5 bị từ chối.
 - Sự cố trong lúc gỡ: đoạn xóa CSS bắt nhầm dòng `.summer-terms` trong khối điện thoại nên xóa mất khoảng 480 dòng CSS. Đã dựng lại `src/styles/app.css` từ HEAD bdc9516 (app.css giống 7187188) cộng hai thay đổi sau đó (thanh đếm ngược thông báo lỗi, ô ngày), so `git diff` chỉ còn 56 dòng thêm.
 - Kiểm tra: `npm run check` 119/119, `npm run build` đạt; xem trên bản build.
+
+## UIBUILD-33 — Bỏ ghi chú học kỳ hè ở Kỹ năng mềm (01/12/2026, root)
+
+- Yêu cầu người dùng: “Trong kỹ năng mềm: Bỏ học kỳ hè năm 2”. Bỏ ghi chú “Học kỳ hè năm 2” của CSC10121 trong `src/data/curriculum.ts` (ghi chú này chép từ cột Ghi chú của CTĐT); dòng dưới tên môn còn “CTĐT: HK4”. Sau đó người dùng chọn “Bỏ luôn, rồi push”: bỏ cả “Học kỳ hè năm 3” của Khởi nghiệp (CSC10103) và Thực tập thực tế (CSC10107).
+- Kiểm tra: `npm run check` 119/119, `npm run build` đạt; xem trên bản build.

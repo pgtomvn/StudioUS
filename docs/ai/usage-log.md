@@ -889,7 +889,7 @@ Trước khi nộp: bổ sung prompt tiêu biểu cho phân tích, thiết kế 
 - Sửa: `src/data/curriculum.ts` (2848); `courseAlert` trong `src/domain/progress.ts` dùng chung cho học phần và Thể dục (phân BB/TC theo cột Loại HP `course.kind`, trước đây môn chưa đạt phân theo nhóm tự chọn); Tổng quan chỉ ghi “Bạn đã hoàn thành đủ yêu cầu” khi đủ điều kiện tốt nghiệp. Quyết định của agent: TC chưa học/đang học lại cũng không cảnh báo (không có trong danh sách người dùng nêu); cảnh báo nhóm tự chọn thiếu TC, phương án tốt nghiệp, GDQP, ngoại ngữ giữ nguyên.
 - Kiểm tra: `npm run check` 123/123, `npm run build` đạt; xem Nhiệm vụ trên bản build.
 
-## GIT-10 và PKG-06 — Commit và đóng gói lại (04/12/2026, root)
+## GIT-12 và PKG-06 — Commit và đóng gói lại (04/12/2026, root)
 
 - Prompt: “Commit lên Github và gửi lại bộ zip mới”.
 - Commit thường UIBUILD-34 (QĐ 2848/QĐ-KHTN, cảnh báo Nhiệm vụ) cùng ghi chép PKG-05 còn treo, push lên `main`; build từ commit đó, thay `deliverables/source-report/StudioUS-final.zip` cùng tên (`HUONG-DAN.txt` giữ như PKG-04).

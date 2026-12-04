@@ -873,3 +873,24 @@ Trước khi nộp: bổ sung prompt tiêu biểu cho phân tích, thiết kế 
 
 - Yêu cầu người dùng: “Trong kỹ năng mềm: Bỏ học kỳ hè năm 2”. Bỏ ghi chú “Học kỳ hè năm 2” của CSC10121 trong `src/data/curriculum.ts` (ghi chú này chép từ cột Ghi chú của CTĐT); dòng dưới tên môn còn “CTĐT: HK4”. Sau đó người dùng chọn “Bỏ luôn, rồi push”: bỏ cả “Học kỳ hè năm 3” của Khởi nghiệp (CSC10103) và Thực tập thực tế (CSC10107).
 - Kiểm tra: `npm run check` 119/119, `npm run build` đạt; xem trên bản build.
+
+## FINALREPORT-01 — Rà soát và dựng lại báo cáo cuối kỳ bằng LaTeX (04/12/2026, root)
+
+- Yêu cầu người dùng: rà soát `project_report_demo.pdf`, sửa chỗ chưa đúng với dự án, bảng kẻ ngang giữa các dòng như các báo cáo cũ; thêm Danh mục viết tắt, Kết luận, Cam kết sử dụng AI; cập nhật mục 2.1 (đường dẫn), 2.3 (công nghệ), 2.7 (ảnh giao diện), 1.3 (bảng phân công theo Gantt); sửa QĐ 2818 thành 2848, bỏ “học phần bắt buộc” ở dòng 7.1.3, bỏ phần điểm chữ ở 2.5.3, bỏ “(danh sách kiểm tra Trùm cuối)” ở 2.6.2, viết lại mục 4.2; tự chấm UI/UX 0.5, trình diễn trực tiếp ghi chưa diễn ra; ngày dd/mm/yyyy, đổi “học kì kiến nghị/đề cử” thành “học kì dự kiến”; trình bày lại bảng đánh giá thành viên và viết hướng dẫn sử dụng chi tiết bằng LaTeX; các phụ lục khác nối sau.
+- Nguồn đã đọc: bản demo (45 trang, không có nguồn LaTeX), `project_member_assessment.pdf`, biểu đồ Gantt và thư mục Drive (qua công cụ Google Drive), Quy chế QĐ 3087 (văn bản trích từ bản trên Drive: khớp bảng quy đổi Điều 11, các mức xếp loại đến Yếu; chưa thấy mức “Kém”), mã nguồn tại commit 3d69546.
+- Agent chụp 23 ảnh giao diện từ `dist/index.html` bằng Chrome không giao diện (điều khiển qua DevTools Protocol), dùng hai bộ dữ liệu mẫu của nhóm.
+- File tạo mới: `deliverables/final-report/` (`preamble.tex`, `main.tex`, `sections/00-front … 07-appendix.tex`, `appendix/member-assessment.tex`, `appendix/user-guide.tex`, `appendix/order.txt`, `build.ps1`, `figures/app/*.png`, `StudioUS.zip`, `Bao_cao_cuoi_ky_Nhom6_StudioUS.pdf`). Không sửa mã ứng dụng; không sửa hai PDF gốc và các PDF người dùng gửi.
+- Điều chỉnh khi rà soát: số liệu cũ trong bản demo (113 ca/9 tệp, 9 400 dòng, 899 463 byte, 15 biểu tượng, tỷ trọng 25% mỗi người) được thay bằng số liệu kiểm tra lại; vẽ lại 4 hình (kiến trúc, mô hình dữ liệu có `ExamEntry.part`, trình tự tự lưu, kiểm tra tệp khôi phục) bằng TikZ; thêm chú thích nhãn “Kém” là quy ước của ứng dụng. Sự cố: lệnh heredoc trong shell làm mất dấu “\” ở một số đoạn LaTeX và một lệnh node chèn trùng nội dung một tệp; đã phát hiện khi biên dịch/đọc lại và sửa.
+- Kiểm tra: `npm run check` 119/119; biên dịch XeLaTeX không lỗi, không thiếu ký tự; xem ảnh từng trang; báo cáo nối 60 trang (chính 40 + A 1 + B 19).
+
+## UIBUILD-34 — QĐ 2848 và lọc Nhiệm vụ theo BB/TC (04/12/2026, root)
+
+- Yêu cầu người dùng: sửa “QĐ 2818” trong `CURRICULUM_SOURCE` thành 2848; ở Nhiệm vụ trang Tổng quan chỉ cảnh báo học phần BB chưa hoàn thành/đang học lại, BB chưa đạt – cần học lại, TC chưa đạt – học lại/chọn HP khác; học phần BB/TC đang học thì không cảnh báo.
+- Sửa: `src/data/curriculum.ts` (2848); `courseAlert` trong `src/domain/progress.ts` dùng chung cho học phần và Thể dục (phân BB/TC theo cột Loại HP `course.kind`, trước đây môn chưa đạt phân theo nhóm tự chọn); Tổng quan chỉ ghi “Bạn đã hoàn thành đủ yêu cầu” khi đủ điều kiện tốt nghiệp. Quyết định của agent: TC chưa học/đang học lại cũng không cảnh báo (không có trong danh sách người dùng nêu); cảnh báo nhóm tự chọn thiếu TC, phương án tốt nghiệp, GDQP, ngoại ngữ giữ nguyên.
+- Kiểm tra: `npm run check` 123/123, `npm run build` đạt; xem Nhiệm vụ trên bản build.
+
+## GIT-10 và PKG-06 — Commit và đóng gói lại (04/12/2026, root)
+
+- Prompt: “Commit lên Github và gửi lại bộ zip mới”.
+- Commit thường UIBUILD-34 (QĐ 2848/QĐ-KHTN, cảnh báo Nhiệm vụ) cùng ghi chép PKG-05 còn treo, push lên `main`; build từ commit đó, thay `deliverables/source-report/StudioUS-final.zip` cùng tên (`HUONG-DAN.txt` giữ như PKG-04).
+- Kiểm tra: `npm run check` 123/123, `npm run build` đạt; giải nén, so hash với `dist/index.html`, mở qua `file://` bằng Edge headless.

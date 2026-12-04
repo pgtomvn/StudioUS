@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSampleData } from "../../src/data/sample.demo";
 import { computeStats, semesterGpa } from "../../src/domain/progress";
+import { onlyNumber } from "../../src/features/curriculum/CoursesScreen";
 import { LANGUAGE_CERTS, languageResult, parseLanguageScore } from "../../src/domain/rules";
 import { buildCsv } from "../../src/lib/export";
 import { actions, getState } from "../../src/lib/store";
@@ -62,8 +63,7 @@ describe("LS-12: ghi LocalStorage thất bại không đóng dấu “Lưu lần
 });
 
 describe("ô điểm chứng chỉ chỉ nhận số", () => {
-  it("bỏ chữ cái, dấu trừ, ký tự lạ; giữ một dấu thập phân", async () => {
-    const { onlyNumber } = await import("../../src/features/curriculum/CoursesScreen");
+  it("bỏ chữ cái, dấu trừ, ký tự lạ; giữ một dấu thập phân", () => {
     expect(onlyNumber("7.8")).toBe("7.8");
     expect(onlyNumber("6,5")).toBe("6,5");
     expect(onlyNumber("abc")).toBe("");

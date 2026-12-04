@@ -266,7 +266,12 @@ export function DashboardScreen() {
           {stats.warnings.length === 0 ? (
             <div className="empty">
               <Mascot scale={3} mood="happy" />
-              <p>Bạn đã hoàn thành đủ yêu cầu.</p>
+              {/* Môn đang học, môn TC chưa học không hiện ở đây nên danh sách trống chưa chắc đã đủ điều kiện */}
+              <p>
+                {stats.graduationReady
+                  ? "Bạn đã hoàn thành đủ yêu cầu."
+                  : "Chưa có học phần cần xử lý. Xem điều kiện còn thiếu ở Trùm cuối."}
+              </p>
             </div>
           ) : (
             <>

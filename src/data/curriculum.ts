@@ -2,13 +2,13 @@ import type { BlockId, ClassKind, Course, CourseGroup, GradOptionId } from "../t
 
 /**
  * CHƯƠNG TRÌNH ĐÀO TẠO NGÀNH KỸ THUẬT PHẦN MỀM – KHÓA TUYỂN 2025
- * (Quyết định 2818/QĐ-KHTN ngày 19/09/2025), áp dụng cho sinh viên K26.
+ * (Quyết định 2848/QĐ-KHTN ngày 19/09/2025), áp dụng cho sinh viên K26.
  *
  * Chép từ bản PDF chính thức (CTDT-KTPM-2025.pdf): mục 6 (cấu trúc), mục 7 (nội dung),
  * mục 8 (kế hoạch giảng dạy dự kiến → `plan`) và Phụ lục 1 (học phần tự chọn tự do).
  * Lớp chữ của PDF bị lỗi nhận dạng nên đã đối chiếu bằng ảnh từng trang.
  */
-export const CURRICULUM_SOURCE = "CTĐT ngành Kỹ thuật phần mềm, khóa tuyển 2025 (QĐ 2818/QĐ-KHTN)";
+export const CURRICULUM_SOURCE = "CTĐT ngành Kỹ thuật phần mềm, khóa tuyển 2025 (QĐ 2848/QĐ-KHTN)";
 /** Ngành của ứng dụng (hồ sơ, thẻ “Môn phái” ở Tổng quan). */
 export const MAJOR_NAME = "Kỹ thuật phần mềm";
 

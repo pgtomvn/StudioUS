@@ -267,25 +267,15 @@ export function computeStats(data: AppData): Stats {
         sum10 += record.score * course.credits;
       }
     }
-    if (record.status === "done" && isPass(record.score)) continue;
-    const failed = record.status === "done" && record.score !== null;
+    const alert = courseAlert(course, record);
+    if (!alert) continue;
     warnings.push({
       key: course.id,
       block: group.block,
       blockName: blockLabel(group.block),
       kind: course.kind,
       subject: course.name,
-      // Môn tự chọn chưa đạt: học lại hoặc chọn học phần tự chọn khác thay thế (Điều 15.1c).
-      message: failed
-        ? group.mode === "elective"
-          ? "Chưa đạt – Học lại/Chọn HP khác."
-          : "Chưa đạt – cần học lại."
-        : record.status === "retake"
-          ? "Đang học lại."
-          : record.status === "doing"
-            ? "Đang học."
-            : "Chưa hoàn thành.",
-      tone: failed ? "failed" : "todo",
+      ...alert,
       focus: course.id,
       order: record.semester ?? course.plan[0] ?? 9,
     });
@@ -417,6 +407,30 @@ export function computeStats(data: AppData): Stats {
 const CONDITION_BLOCK = "Điều kiện tốt nghiệp";
 
 /**
+ * Cảnh báo của một học phần ở danh sách Nhiệm vụ (người dùng chốt 04/12/2026):
+ *  - BB: chưa hoàn thành, đang học lại, chưa đạt (“cần học lại”);
+ *  - TC: chỉ khi chưa đạt (“Học lại/Chọn HP khác”, Điều 15.1c);
+ *  - đang học (BB hay TC) và đã đạt: không cảnh báo.
+ */
+function courseAlert(
+  course: Course,
+  record: CourseRecord,
+): Pick<Warning, "message" | "tone"> | null {
+  if (record.status === "done" && isPass(record.score)) return null;
+  if (record.status === "done" && record.score !== null)
+    return {
+      message:
+        course.kind === "TC" ? "Chưa đạt – Học lại/Chọn HP khác." : "Chưa đạt – cần học lại.",
+      tone: "failed",
+    };
+  if (course.kind === "TC" || record.status === "doing") return null;
+  return {
+    message: record.status === "retake" ? "Đang học lại." : "Chưa hoàn thành.",
+    tone: "todo",
+  };
+}
+
+/**
  * Nhiệm vụ của các điều kiện tốt nghiệp ngoài 138 TC: Thể dục 1, 2 (khi không chọn Miễn), GDQP-AN,
  * chuẩn ngoại ngữ. Nhờ vậy danh sách Nhiệm vụ chỉ trống khi đã xong hết, kể cả khi một môn Thể dục
  * hay chứng chỉ bị đổi lại sau khi đã đủ điều kiện.
@@ -427,22 +441,15 @@ function conditionWarnings(data: AppData): Warning[] {
   if (data.conditions.pe !== "exempt")
     for (const course of peCourses()) {
       const record = recordOf(data, course.id);
-      if (record.status === "done" && isPass(record.score)) continue;
-      const failed = record.status === "done" && record.score !== null;
+      const alert = courseAlert(course, record);
+      if (!alert) continue;
       result.push({
         ...base,
         key: course.id,
         blockName: "Giáo dục thể chất",
         kind: course.kind,
         subject: course.name,
-        message: failed
-          ? "Chưa đạt – cần học lại."
-          : record.status === "retake"
-            ? "Đang học lại."
-            : record.status === "doing"
-              ? "Đang học."
-              : "Chưa hoàn thành.",
-        tone: failed ? "failed" : "todo",
+        ...alert,
         focus: course.id,
       });
     }
